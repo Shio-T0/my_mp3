@@ -1,0 +1,16 @@
+# This file was automatically generated.
+
+[target.thumbv7em-none-eabi]
+# --connect-under-reset: this ST-LINK can't attach to an already-running chip
+# (JtagNoDeviceConnected / SwdDpWait); holding NRST while connecting works.
+runner = 'probe-rs run --chip STM32F411RETx --connect-under-reset'
+
+[build]
+target = "thumbv7em-none-eabi"
+
+[env]
+DEFMT_LOG = "trace"
+
+[unstable]
+build-std = ["core"]
+build-std-features = ["panic_immediate_abort"]
