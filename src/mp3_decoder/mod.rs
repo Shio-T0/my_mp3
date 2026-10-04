@@ -6,6 +6,7 @@ mod test {
     use super::*;
     #[test]
     fn play_mp3() {
-        todo!();
+        let mp3 = mp3::Mp3::new(f, output);
+        mp3.play_bytes();
     }
 }
