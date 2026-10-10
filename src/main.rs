@@ -15,6 +15,7 @@ use embassy_stm32::{
     gpio::{Level, Output, Speed},
     interrupt::typelevel,
 };
+use embassy_sync::signal::Signal;
 use fmt::info;
 
 bind_interrupts!(struct Irqs {
@@ -35,3 +36,8 @@ async fn main(_spawner: Spawner) {
         led.set_low();
     }
 }
+#[embassy_executor::task]
+async fn read_storage(buf: &mut [u8]) {}
+
+#[embassy_executor::task]
+async fn read_decoder(buf: &mut [u8]) {}
