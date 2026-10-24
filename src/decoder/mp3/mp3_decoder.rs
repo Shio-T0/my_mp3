@@ -1,6 +1,6 @@
 use rmp3::{Decoder, Frame, Sample};
 
-use crate::decoder::music_decoder::MusicDecoder;
+use crate::decoder::music_decoder::{MusicDecoder, Sound};
 
 pub struct Mp3 {
     decoder: Decoder,
@@ -15,11 +15,11 @@ impl Mp3 {
 }
 
 impl MusicDecoder for Mp3 {
-    fn get_next_sample(&self) -> Result<(u32, &[Sample]), ()> {
+    fn get_next_sample(&self) -> Result<Sound, ()> {
         if let Some(frame) = self.decoder.next()
             && let Frame::Audio(audio) = frame
         {
-            return Ok((audio.sample_rate(), audio.samples()));
+            return Ok(Sound::new(audio.sample_rate(), audio.samples()));
         }
         Err(())
     }

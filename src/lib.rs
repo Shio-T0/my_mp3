@@ -1,5 +1,7 @@
 #![no_std]
 
+mod audio_component;
 mod buffer;
 mod decoder;
-mod sdcard;
+mod frontend;
+mod storage;

@@ -6,19 +6,37 @@ name = "my_mp3"
 version = "0.1.0"
 
 [dependencies]
-cortex-m = { version = "0.7.9", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m = { version = "0.7.9", features = [
+  "inline-asm",
+  "critical-section-single-core",
+] }
 cortex-m-rt = "0.7.7"
 defmt = { version = "1.1.1", optional = true }
 defmt-rtt = { version = "1.3.0", optional = true }
-embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread"] }
+embassy-executor = { version = "0.10.0", features = [
+  "platform-cortex-m",
+  "executor-thread",
+] }
 embassy-futures = "0.1.2"
-embassy-stm32 = { version = "0.6.0", features = ["memory-x", "stm32f411re", "time-driver-any", "exti", "unstable-pac"] }
+embassy-stm32 = { version = "0.6.0", features = [
+  "memory-x",
+  "stm32f411re",
+  "time-driver-any",
+  "exti",
+  "unstable-pac",
+] }
 embassy-sync = "0.8.0"
 embassy-time = { version = "0.5.1", features = ["tick-hz-32_768"] }
 panic-halt = "1.0.0"
 panic-probe = { version = "1.0.0", features = ["print-defmt"], optional = true }
 rmp3 = "0.3.1"
 thiserror = "2.0"
+
+slint = { git = "https://github.com/slint-ui/slint", default-features = false }
+mcu-board-support = { git = "https://github.com/slint-ui/slint" }
+
+[build-dependencies]
+slint-build = { git = "https://github.com/slint-ui/slint" }
 
 # rmp3 0.3.1 takes its C types from `libc`, which is empty on bare-metal targets.
 # The vendored copy uses `core::ffi` instead (and fixes an uninit-integer UB).
@@ -48,13 +66,13 @@ defmt-rtt = ["dep:defmt-rtt"]
 panic-probe = ["dep:panic-probe"]
 default = ["debug"]
 debug = [
-    "defmt",
-    "defmt-rtt",
-    "panic-probe",
-    "embassy-executor/defmt",
-    "embassy-sync/defmt",
-    "embassy-futures/defmt",
-    "embassy-time/defmt",
-    "embassy-time/defmt-timestamp-uptime",
-    "embassy-stm32/defmt",
+  "defmt",
+  "defmt-rtt",
+  "panic-probe",
+  "embassy-executor/defmt",
+  "embassy-sync/defmt",
+  "embassy-futures/defmt",
+  "embassy-time/defmt",
+  "embassy-time/defmt-timestamp-uptime",
+  "embassy-stm32/defmt",
 ]
