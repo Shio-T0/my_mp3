@@ -2863,12 +2863,9 @@ dependencies = [
  "embassy-stm32",
  "embassy-sync",
  "embassy-time",
- "mcu-board-support",
  "panic-halt",
  "panic-probe",
  "rmp3",
- "slint",
- "slint-build",
  "thiserror 2.0.21",
 ]
 
@@ -4234,6 +4231,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "spin_on",
+]
+
+[[package]]
+name = "slint-ui"
+version = "0.1.0"
+dependencies = [
+ "mcu-board-support",
+ "slint",
+ "slint-build",
 ]
 
 [[package]]
