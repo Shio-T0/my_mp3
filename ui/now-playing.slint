@@ -1,0 +1,194 @@
+import { Theme } from "theme.slint";
+import { Player, Nav, Page } from "player.slint";
+import { CoverArt, Record, RoundButton, PlayButton, ProgressRow, VolumePill } from "widgets.slint";
+
+// Buttons: Enter play/pause, Left/Right previous/next, Up/Down volume, Escape home.
+export component NowPlayingScreen inherits Rectangle {
+    in property <bool> showing;
+
+    property <int> lit: -1;            // control flashed by a hardware press: 0 previous, 1 play, 2 next
+    property <bool> volume-shown;
+    property <angle> spin;
+
+    public function handle-key(key: string) -> bool {
+        if key == Key.Return || key == Key.Space {
+            root.flash(1);
+            Player.toggle-playing();
+            return true;
+        }
+        if key == Key.LeftArrow {
+            root.flash(0);
+            Player.skip(-1);
+            return true;
+        }
+        if key == Key.RightArrow {
+            root.flash(2);
+            Player.skip(1);
+            return true;
+        }
+        if key == Key.UpArrow || key == Key.DownArrow {
+            Player.nudge-volume(key == Key.UpArrow ? 0.05 : -0.05);
+            root.volume-shown = true;
+            hide-volume.restart();
+            hide-volume.start();
+            return true;
+        }
+        if key == Key.Escape || key == Key.Backspace {
+            Nav.go(Page.home);
+            return true;
+        }
+        false
+    }
+
+    function flash(control: int) {
+        root.lit = control;
+        unflash.restart();
+        unflash.start();
+    }
+
+    unflash := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            root.lit = -1;
+            self.stop();
+        }
+    }
+
+    hide-volume := Timer {
+        interval: 1400ms;
+        running: false;
+        triggered => {
+            root.volume-shown = false;
+            self.stop();
+        }
+    }
+
+    // 25 steps a second is plenty for one small moving mark
+    Timer {
+        interval: 40ms;
+        running: Player.playing && root.showing;
+        triggered => { root.spin += 4.8deg; }
+    }
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 8px;
+
+        // The sleeve with its record half out. Playing pulls the record further out.
+        Rectangle {
+            height: 104px;
+
+            property <length> sleeve: 104px;
+            property <float> pulled: Player.playing ? 1 : 0;
+            property <length> slide: self.sleeve * (0.3 + 0.28 * self.pulled);
+            property <length> left: (self.width - self.sleeve - self.slide) / 2;
+
+            animate pulled { duration: Theme.calm; easing: ease-in-out; }
+
+            Rectangle {
+                x: record.x + 3px;
+                y: record.y + 4px;
+                width: record.width;
+                height: record.height;
+                border-radius: self.width / 2;
+                background: Theme.shade;
+            }
+
+            record := Record {
+                x: parent.left + parent.sleeve / 2 + parent.slide - self.width / 2;
+                width: parent.sleeve * 0.94;
+                label: Player.now.tint;
+                spin: root.spin;
+            }
+
+            Rectangle {
+                x: parent.left + 3px;
+                y: 4px;
+                width: parent.sleeve;
+                height: parent.sleeve;
+                border-radius: Theme.radius-art;
+                background: Theme.shade;
+            }
+
+            CoverArt {
+                x: parent.left;
+                y: 0;
+                width: parent.sleeve;
+                height: parent.sleeve;
+                tint: Player.now.tint;
+                deep: Player.now.deep;
+                seed: Player.current;
+            }
+        }
+
+        Rectangle { height: 8px; }
+
+        VerticalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+
+            Text {
+                text: Player.now.title;
+                horizontal-alignment: center;
+                font-size: Theme.text-title;
+                font-weight: 800;
+                color: Theme.oat;
+                overflow: elide;
+            }
+
+            Text {
+                text: Player.now.artist;
+                horizontal-alignment: center;
+                font-size: Theme.text-body;
+                color: Theme.oat-soft;
+                overflow: elide;
+            }
+        }
+
+        Rectangle { height: 8px; }
+
+        ProgressRow {
+            padding-left: 20px;
+            padding-right: 20px;
+        }
+
+        Rectangle { height: 8px; }
+
+        controls := HorizontalLayout {
+            alignment: center;
+            cross-axis-alignment: center;
+            spacing: 18px;
+
+            RoundButton {
+                icon: @image-url("icons/previous.svg");
+                label: "Previous";
+                lit: root.lit == 0;
+                clicked => { Player.skip(-1); }
+            }
+
+            PlayButton {
+                playing: Player.playing;
+                lit: root.lit == 1;
+                clicked => { Player.toggle-playing(); }
+            }
+
+            RoundButton {
+                icon: @image-url("icons/next.svg");
+                label: "Next";
+                lit: root.lit == 2;
+                clicked => { Player.skip(1); }
+            }
+        }
+
+        Rectangle { }
+    }
+
+    // sits exactly over the controls while it's up
+    if root.volume-shown: VolumePill {
+        x: 16px;
+        y: controls.y + (controls.height - self.height) / 2;
+        width: root.width - 32px;
+        height: 52px;
+    }
+}

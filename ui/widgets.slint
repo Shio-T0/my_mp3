@@ -1,0 +1,525 @@
+import { Theme } from "theme.slint";
+import { Player, Library, Device, Nav, Page } from "player.slint";
+
+// Holds one screen. Deeper pages come in from the right and going back brings the
+// shallower page in from the left. Only the current page and the one it replaced
+// are drawn, so pages parked off screen cost nothing.
+export component Slide inherits Rectangle {
+    in property <Page> page;
+
+    x: Nav.page == root.page ? 0
+        : Nav.depth(root.page) < Nav.depth(Nav.page) ? -root.width : root.width;
+    visible: Nav.page == root.page || Nav.previous == root.page;
+    animate x {
+        duration: Theme.slide;
+        easing: ease-out;
+    }
+}
+
+component Battery inherits Rectangle {
+    width: 23px;
+    height: 11px;
+
+    Rectangle {
+        x: 0;
+        width: 20px;
+        border-radius: 3px;
+        border-width: 1.5px;
+        border-color: Theme.oat-soft;
+    }
+
+    Rectangle {
+        x: 3px;
+        width: 14px * Device.battery;
+        height: 5px;
+        border-radius: 1px;
+        background: Device.battery < 0.2 ? Theme.alert : Theme.oat-soft;
+    }
+
+    Rectangle {
+        x: 21px;
+        width: 2px;
+        height: 4px;
+        border-radius: 1px;
+        background: Theme.oat-soft;
+    }
+}
+
+// Top strip shared by every screen. It stays put while the screens below slide.
+export component StatusBar inherits Rectangle {
+    callback back();
+
+    property <bool> nested: Nav.page != Page.home;
+
+    height: 30px;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 20px;
+        padding-top: 4px;
+        spacing: 6px;
+        cross-axis-alignment: center;
+
+        if root.nested: Image {
+            source: @image-url("icons/chevron-left.svg");
+            width: 14px;
+            height: 14px;
+            colorize: Theme.honey;
+        }
+
+        // the menu's mark: a lamp-coloured moon
+        if !root.nested: Image {
+            source: @image-url("icons/moon-filled.svg");
+            width: 14px;
+            height: 14px;
+            colorize: Theme.honey;
+        }
+
+        Text {
+            text: Nav.title(Nav.page);
+            horizontal-stretch: 1;
+            font-size: Theme.text-body;
+            font-weight: 800;
+            color: Theme.oat;
+            overflow: elide;
+        }
+
+        if Library.sleep-minutes > 0: Image {
+            source: @image-url("icons/moon.svg");
+            width: 12px;
+            height: 12px;
+            colorize: Theme.honey;
+        }
+
+        if Player.shuffle: Image {
+            source: @image-url("icons/shuffle.svg");
+            width: 12px;
+            height: 12px;
+            colorize: Theme.oat-soft;
+        }
+
+        Text {
+            text: Device.clock;
+            font-size: Theme.text-caption + 1px;
+            font-weight: 800;
+            color: Theme.oat-soft;
+        }
+
+        Battery { }
+    }
+
+    if root.nested: TouchArea {
+        x: 0;
+        width: root.width / 2;
+        clicked => { root.back(); }
+    }
+}
+
+// Placeholder cover in cut paper: a sun and two hills on a flat colour.
+// The hills are paths with the cover's rounded bottom corners built in, because
+// the software renderer can't clip to rounded corners. `seed` varies the scene.
+export component CoverArt inherits Rectangle {
+    in property <color> tint;
+    in property <color> deep;
+    in property <int> seed;
+    in property <length> corner: Theme.radius-art;
+
+    // the corner radius in the hills' 0..100 view box
+    property <float> r: root.corner / root.width * 100;
+    property <float> far-left: 56 + 6 * Math.mod(root.seed, 3);
+    property <float> far-right: 64 + 5 * Math.mod(root.seed + 1, 3);
+    property <float> near-left: 84 - 5 * Math.mod(root.seed, 2);
+    property <float> near-right: 72 + 4 * Math.mod(root.seed, 3);
+    property <string> base: "L100 \{100 - r} A\{r} \{r} 0 0 1 \{100 - r} 100 L\{r} 100 A\{r} \{r} 0 0 1 0 \{100 - r} Z";
+
+    border-radius: root.corner;
+    background: root.tint;
+
+    Rectangle {
+        x: parent.width * (0.18 + 0.16 * Math.mod(root.seed, 4));
+        y: parent.height * (0.14 + 0.06 * Math.mod(root.seed, 3));
+        width: parent.width * (Math.mod(root.seed, 2) == 0 ? 0.3 : 0.24);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.paper;
+    }
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fill: root.deep.transparentize(0.5);
+        commands: "M0 \{far-left} C30 \{far-left - 14} 58 \{far-right - 10} 100 \{far-right} " + root.base;
+    }
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fill: root.deep;
+        commands: "M0 \{near-left} C38 \{near-left + 4} 62 \{near-right - 12} 100 \{near-right} " + root.base;
+    }
+}
+
+// A record. The software renderer can't rotate, so the turning is shown by a
+// small mark travelling round the label; the glint on the grooves stays put.
+export component Record inherits Rectangle {
+    in property <color> label;
+    in property <angle> spin;
+
+    width: 100px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Theme.vinyl;
+
+    for ring in [0.86, 0.7]: Rectangle {
+        width: root.width * ring;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: #FFFFFF14;
+    }
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: #FFFFFF2E;
+        stroke-width: 2px;
+        commands: "M63 14.3 A38 38 0 0 1 84.4 33.9";
+    }
+
+    Rectangle {
+        width: root.width * 0.36;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.label;
+    }
+
+    Rectangle {
+        x: root.width / 2 + root.width * 0.1 * Math.cos(root.spin) - self.width / 2;
+        y: root.height / 2 + root.width * 0.1 * Math.sin(root.spin) - self.height / 2;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.paper;
+    }
+
+    Rectangle {
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.night;
+    }
+}
+
+// Three little bars that bounce while music plays and rest when it doesn't.
+// Keep `active` false when off screen so the device isn't redrawing for nothing.
+export component EqBars inherits Rectangle {
+    in property <bool> active;
+    in property <length> bar: 3px;
+    in property <length> gap: 2px;
+
+    width: 3 * root.bar + 2 * root.gap;
+    height: 12px;
+
+    for speed[i] in [0.42, 0.58, 0.35]: Rectangle {
+        x: i * (root.bar + root.gap);
+        width: root.bar;
+        height: root.active
+            ? root.height * (0.3 + 0.7 * Math.abs(Math.sin((animation-tick() / 1ms) * speed * 1deg + i * 50deg)))
+            : root.height * [0.45, 0.8, 0.3][i];
+        y: root.height - self.height;
+        border-radius: root.bar / 2;
+        background: Theme.honey;
+    }
+}
+
+// Round icon button. `lit` flashes it when the matching hardware button is pressed.
+export component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> size: 40px;
+    in property <length> icon-size: 20px;
+    in property <bool> lit;
+    callback clicked();
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: touch.pressed || root.lit ? Theme.cushion : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        colorize: Theme.oat;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// The one loud control.
+export component PlayButton inherits Rectangle {
+    in property <bool> playing;
+    in property <bool> lit;
+    callback clicked();
+
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background: touch.pressed || root.lit ? Theme.honey-deep : Theme.honey;
+    accessible-role: button;
+    accessible-label: root.playing ? "Pause" : "Play";
+    accessible-action-default => { root.clicked(); }
+
+    // play.svg already carries its optical offset; don't nudge it again here
+    Image {
+        source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+        width: 22px;
+        height: 22px;
+        colorize: Theme.night;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// Elapsed time, bar, length. Tap or drag the bar to seek.
+export component ProgressRow inherits HorizontalLayout {
+    spacing: 8px;
+    cross-axis-alignment: center;
+
+    Text {
+        width: 30px;
+        text: Player.time(Math.round(Player.progress * Player.now.seconds));
+        font-size: Theme.text-caption;
+        color: Theme.oat-faint;
+    }
+
+    Rectangle {
+        height: 14px;
+        horizontal-stretch: 1;
+        accessible-role: slider;
+        accessible-label: "Position in song";
+        accessible-value: "\{Math.round(Player.progress * 100)}%";
+
+        Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.seam;
+        }
+
+        Rectangle {
+            x: 0;
+            width: Math.max(4px, parent.width * Player.progress);
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.honey;
+        }
+
+        Rectangle {
+            x: Math.clamp(parent.width * Player.progress - self.width / 2, 0, parent.width - self.width);
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.oat;
+        }
+
+        TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    Player.progress = Math.clamp(self.mouse-x / self.width, 0, 1);
+                    Player.seek(Player.progress);
+                }
+            }
+            moved => {
+                if self.pressed {
+                    Player.progress = Math.clamp(self.mouse-x / self.width, 0, 1);
+                    Player.seek(Player.progress);
+                }
+            }
+        }
+    }
+
+    Text {
+        width: 30px;
+        text: Player.time(Player.now.seconds);
+        horizontal-alignment: right;
+        font-size: Theme.text-caption;
+        color: Theme.oat-faint;
+    }
+}
+
+// Shown for a moment after a volume button press.
+export component VolumePill inherits Rectangle {
+    height: 44px;
+    border-radius: self.height / 2;
+    background: Theme.cushion;
+    accessible-role: slider;
+    accessible-label: "Volume";
+    accessible-value: "\{Math.round(Player.volume * 100)}%";
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 18px;
+        spacing: 10px;
+        cross-axis-alignment: center;
+
+        Image {
+            source: @image-url("icons/volume.svg");
+            width: 18px;
+            height: 18px;
+            colorize: Theme.honey;
+        }
+
+        Rectangle {
+            height: 6px;
+            horizontal-stretch: 1;
+
+            Rectangle {
+                border-radius: 3px;
+                background: Theme.seam;
+            }
+
+            Rectangle {
+                x: 0;
+                width: Math.max(6px, parent.width * Player.volume);
+                border-radius: 3px;
+                background: Theme.honey;
+            }
+        }
+
+        Text {
+            width: 24px;
+            text: Math.round(Player.volume * 100);
+            horizontal-alignment: right;
+            font-size: Theme.text-body;
+            font-weight: 800;
+            color: Theme.oat;
+        }
+    }
+}
+
+// One row in a list: small cover and two lines. Titles get the width; there's
+// no room on this screen for a third column.
+export component ListRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <color> tint;
+    in property <color> deep;
+    in property <int> seed;
+    in property <bool> selected;
+    in property <bool> now;           // this is what's playing
+    in property <bool> bouncing;      // animate the bars on the playing row
+    callback clicked();
+
+    height: 48px;
+    accessible-role: list-item;
+    accessible-label: "\{root.title}, \{root.detail}";
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: 8px;
+        width: parent.width - 16px;
+        border-radius: Theme.radius-row;
+        background: root.selected ? Theme.cushion : transparent;
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 18px;
+        spacing: 10px;
+        cross-axis-alignment: center;
+
+        Rectangle {
+            width: 34px;
+            height: 34px;
+
+            CoverArt {
+                tint: root.tint;
+                deep: root.deep;
+                seed: root.seed;
+                corner: 8px;
+            }
+
+            if root.now: Rectangle {
+                border-radius: 8px;
+                background: Theme.night.transparentize(0.3);
+
+                EqBars {
+                    active: root.bouncing;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.title;
+                font-size: Theme.text-body;
+                font-weight: root.selected || root.now ? 800 : 400;
+                color: root.now ? Theme.honey : Theme.oat;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.detail;
+                font-size: Theme.text-caption;
+                color: Theme.oat-faint;
+                overflow: elide;
+            }
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// A list driven by the up/down buttons: `selected` is always kept in view.
+// It still scrolls by finger on a touch panel.
+export component ScrollList inherits Flickable {
+    in property <int> selected;
+    in property <int> count;
+    in property <length> row-height: 48px;
+    in property <length> pad-top: 2px;
+    in property <length> pad-bottom: 14px;
+
+    content-height: root.count * root.row-height + root.pad-top + root.pad-bottom;
+
+    changed selected => {
+        let top = root.pad-top + root.selected * root.row-height;
+        if top < -root.content-y {
+            root.content-y = -(top - root.pad-top);
+        } else if top + root.row-height > root.height - root.content-y {
+            root.content-y = -Math.min(top + root.row-height + root.pad-bottom - root.height, root.content-height - root.height);
+        }
+    }
+
+    VerticalLayout {
+        width: root.width;
+        padding-top: root.pad-top;
+        padding-bottom: root.pad-bottom;
+
+        @children
+    }
+}
