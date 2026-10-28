@@ -1,0 +1,13 @@
+[package]
+name = "slint-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Slint UI for my mp3"
+
+[dependencies]
+slint.workspace = true
+mcu-board-support.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
