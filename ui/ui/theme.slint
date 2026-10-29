@@ -4,6 +4,11 @@
 //   - rounded shapes use flat colours; it can't round the corners of a gradient
 //   - no drop shadows: depth comes from a flat "cut paper" shade offset under a shape
 //   - no rotation or scaling; motion is done by moving things
+//   - MCU: no Path. The STM32 draws line by line (`render_by_line`), which skips Path, and
+//     no_std Slint only has Path with `software-renderer-path`. Build shapes from rectangles
+//     with per-corner radii, rings (border-width) and rectangular clips instead.
+//   - MCU: icons are baked at their SVG width/height and scaled nearest-neighbour, so give
+//     each SVG the size it is drawn at (a second file if it's drawn at two sizes).
 // The panel's own corners are rounded, so content keeps clear of them.
 
 export global Theme {
@@ -28,6 +33,10 @@ export global Theme {
     out property <length> radius-art: 10px;
 
     // Type (Nunito Regular 400 and ExtraBold 800)
+    // MCU: every size below is baked into flash as bitmaps, once per weight (about 100 KB for
+    // these five sizes), so a new size costs flash. Only ASCII plus characters that appear in
+    // string literals in these .slint files are baked; anything else in a title read from the
+    // SD card (é, ü, ñ, CJK...) is not drawn.
     out property <length> text-caption: 12px;
     out property <length> text-body: 14px;
     out property <length> text-lead: 15px;

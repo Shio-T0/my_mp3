@@ -4,10 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Slint UI for my mp3"
+# Rebuild when the .slint sources, fonts or icons change (build.rs compiles them).
+build = "build.rs"
+
+# Library only: the firmware crate owns `main`, the panel and the clock, and drives this UI.
+# (The empty src/main.rs was removed: a `#![no_std]` binary with no entry point can't build.)
+[lib]
+path = "src/lib.rs"
+test = false
+bench = false
 
 [dependencies]
+# Workspace features already give us no_std + software renderer + libm + single-threaded.
+# Nothing else is enabled on purpose:
+#   - no `software-renderer-path`: Path is skipped by `render_by_line` anyway (see widgets.slint)
+#   - no `std` / backends: the firmware is the platform (see src/platform.rs)
 slint.workspace = true
-mcu-board-support.workspace = true
+# `mcu-board-support` removed: it is Slint's helper for its own example boards (pico, stm32h735g,
+# esp32...). It has no STM32F411 board, and without a board feature it is a no-op `init()`.
 
 [build-dependencies]
-slint-build.workspace = true
+# `renderer-software` is required for `EmbedResourcesKind::EmbedForSoftwareRenderer`, which bakes
+# the fonts into glyph bitmaps and the SVG icons into textures at build time (the MCU has no
+# file system and no font rasterizer).
+slint-build = { workspace = true, features = ["renderer-software"] }
