@@ -3,6 +3,7 @@
 
 mod fmt;
 
+use my_mp3::buffer::Buffer;
 #[cfg(not(feature = "defmt"))]
 use panic_halt as _;
 #[cfg(feature = "defmt")]
@@ -29,6 +30,9 @@ async fn main(_spawner: Spawner) {
 
     let mut button = ExtiInput::new(p.PC13, p.EXTI13, embassy_stm32::gpio::Pull::Down, Irqs);
 
+    let mut storage_buffer: Buffer<u8, 16384> = Buffer::new();
+    let mut audio_buffer: Buffer<i16, 4098> = Buffer::new();
+
     loop {
         button.wait_for_high().await;
         led.set_high();
@@ -36,8 +40,3 @@ async fn main(_spawner: Spawner) {
         led.set_low();
     }
 }
-#[embassy_executor::task]
-async fn read_storage(buf: &mut [u8]) {}
-
-#[embassy_executor::task]
-async fn read_decoder(buf: &mut [u8]) {}

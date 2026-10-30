@@ -2,11 +2,13 @@ use core::todo;
 use embassy_sync::signal::Signal;
 
 use crate::{
-    buffer::BufferState, decoder::mp3::mp3_decoder::Mp3, sdcard::commands::StorageCommand,
+    buffer::{Buffer, BufferState},
+    decoder::mp3::mp3_decoder::Mp3,
+    sdcard::commands::StorageCommand,
 };
 
 async fn run_storage_task(
-    storage_buffer: &mut [u8],
+    storage_buffer: Buffer,
     storage_command: Signal<_, StorageCommand>,
     buffer_state: Signal<_, BufferState>,
 ) {
