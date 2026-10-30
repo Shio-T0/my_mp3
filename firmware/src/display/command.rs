@@ -3,3 +3,4 @@ pub enum UICommand {
     PreviousPage,
     PlayMusic,
 }
+
