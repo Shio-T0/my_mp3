@@ -1,0 +1,3 @@
+[submodule "vendor/rmp3"]
+	path = vendor/rmp3
+	url = https://github.com/notviri/rmp3
