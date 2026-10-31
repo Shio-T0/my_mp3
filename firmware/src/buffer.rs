@@ -1,3 +1,5 @@
+use core::task::Poll;
+
 use embassy_sync::{blocking_mutex::raw::RawMutex, signal::Signal};
 use heapless::Deque;
 
@@ -59,7 +61,7 @@ impl<T, const SIZE: u16> Buffer<T> {
     /// Get a chunk sized `N` from the Buffer
     ///
     // TODO: Make this async (just to wait until the chunk size is available)
-    pub fn load_chunk<const N: usize>(&mut self) -> Option<[T; N]> {
+    pub async fn load_chunk<const N: usize>(&mut self) -> Option<[T; N]> {
         if self.contents.len() < N {
             return None;
         }
