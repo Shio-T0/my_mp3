@@ -1,2 +1,2 @@
-mod i2s_mono;
+mod i2s_stereo;
 pub mod task;

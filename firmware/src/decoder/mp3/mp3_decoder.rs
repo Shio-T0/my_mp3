@@ -1,12 +1,10 @@
-use rmp3::{Decoder, Frame, Sample};
-
 use crate::decoder::music_decoder::{MusicDecoder, Sound};
 
-pub struct Mp3 {
+pub struct Mp3Decoder {
     decoder: Decoder,
 }
 
-impl Mp3 {
+impl Mp3Decoder {
     pub fn new(source: &[u8]) -> Self {
         Self {
             decoder: Decoder::new(source),
