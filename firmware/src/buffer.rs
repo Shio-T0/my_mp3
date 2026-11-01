@@ -3,14 +3,23 @@ use core::task::Poll;
 use embassy_sync::{blocking_mutex::raw::RawMutex, signal::Signal};
 use heapless::Deque;
 
+use crate::buffer::ChunkState::Pending;
+
+#[repr(u8)]
 pub enum BufferState {
     Empty,
     Populated,
     Full,
 }
+enum ChunkState {
+    Ready,
+    Pending,
+}
 pub struct Buffer<T, const SIZE: u16> {
     contents: Deque<T, SIZE>,
     pub state: BufferState,
+    chunk_available: Signal,
+    chunk_size: usize,
 }
 
 impl<T, const SIZE: u16> Buffer<T> {
@@ -21,6 +30,8 @@ impl<T, const SIZE: u16> Buffer<T> {
         Self {
             contents: Deque::new(),
             state: BufferState::Empty,
+            chunk_available: Signal::new(),
+            chunk_size: 0,
         }
     }
     /// `Store` items in the Buffer
@@ -39,6 +50,9 @@ impl<T, const SIZE: u16> Buffer<T> {
             self.state = BufferState::Full;
         } else if self.state != BufferState::Populated {
             self.state = BufferState::Populated;
+        }
+        if self.contents.len() >= self.chunk_size {
+            self.chunk_available.signal(());
         }
 
         Ok(())
@@ -60,16 +74,19 @@ impl<T, const SIZE: u16> Buffer<T> {
     }
     /// Get a chunk sized `N` from the Buffer
     ///
-    // TODO: Make this async (just to wait until the chunk size is available)
-    pub async fn load_chunk<const N: usize>(&mut self) -> Option<[T; N]> {
-        if self.contents.len() < N {
-            return None;
-        }
-        let mut chunk = [T; N];
+    /// wait until we get the whole chunk and return it
+    pub async fn load_chunk<const N: usize>(&mut self) -> [T; N] {
+        self.chunk_size = N;
+        loop {
+            if self.contents.len() >= N {
+                let mut chunk = [T; N];
 
-        for item in chunk.iter_mut() {
-            *item = self.contents.pop_front().unwrap();
+                for item in chunk.iter_mut() {
+                    *item = self.contents.pop_front().unwrap();
+                }
+                return chunk;
+            }
+            self.chunk_available.wait();
         }
-        Some(chunk)
     }
 }
