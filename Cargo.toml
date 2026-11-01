@@ -51,10 +51,8 @@ slint = { git = "https://github.com/slint-ui/slint", default-features = false,
 slint-build = { git = "https://github.com/slint-ui/slint" }
 mcu-board-support = { git = "https://github.com/slint-ui/slint" }
 
-# Rmp3 version fix
-rmp3 = { version = "0.3.1", path = "vendor/rmp3" }
-[patch.crates-io]
-rmp3 = { path = "vendor/rmp3" }
+# Mbop3 for decoding
+mbop3 = "0.1.0"
 
 [profile.dev]
 debug = true

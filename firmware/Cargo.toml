@@ -18,7 +18,7 @@ embassy-time.workspace = true
 heapless.workspace = true
 panic-halt.workspace = true
 panic-probe = { workspace = true, optional = true }
-rmp3.workspace = true
+mbop3.workspace = true
 thiserror.workspace = true
 
 [[bin]]

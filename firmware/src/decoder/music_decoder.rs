@@ -1,5 +1,5 @@
 pub trait MusicDecoder<S> {
-    fn get_next_sample(&self) -> Result<Sound, ()>;
+    fn get_pcm(&self, audio_chunk: [u8; ]) -> [i16; mbop3::MAX_SAMPLES_PER_FRAME];
 }
 
 pub struct Sound {
