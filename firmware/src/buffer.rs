@@ -1,117 +1,123 @@
-use core::task::Poll;
-
-use embassy_sync::{blocking_mutex::raw::RawMutex, signal::Signal};
+use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, signal::Signal};
 use heapless::Deque;
+use num_traits::Num;
 
-use crate::buffer::ChunkState::Pending;
-
-#[repr(u8)]
-pub enum BufferState {
-    Empty,
-    Populated,
-    Full,
-}
-pub struct Chunk<T, const SIZE: usize> {
+pub struct Chunk<T, const SIZE: usize>
+where
+    T: Copy + Num,
+{
     contents: [T; SIZE],
+    filled: usize,
 }
-impl<T, const SIZE: usize> Chunk<T> {
+impl<T, const SIZE: usize> Chunk<T, SIZE>
+where
+    T: Copy + Num,
+{
     /// Creates a `Chunk` from an array
     ///
-    /// `arr` is any array
+    /// `arr` is any array, assumed to be filled
     pub fn from(arr: [T; SIZE]) -> Self {
-        Self { contents: arr }
+        Self {
+            contents: arr,
+            filled: SIZE,
+        }
     }
-    /// Returns the length of the chunk
+    /// Returns the filled length of the chunk
     pub fn len(&self) -> usize {
-        self.contents.len()
+        self.filled
     }
     /// Refill the Chunk
     ///
     /// `buffer` is a buffer that contains the same item types as this chunk
-    pub fn refill(&mut self, buffer: Buffer<T>) {
-        let len = self.contents.len();
-
-        // TODO: Case where buffer has nothing to load
-        for i in ..(SIZE - len) {
-            self.contents[len + i] = buffer.load().unwrap();
+    pub async fn refill_from<const BUF_SIZE: usize>(&mut self, buffer: &mut Buffer<T, BUF_SIZE>) {
+        // Load items in order into the available space in the chunk
+        let len = self.len();
+        for i in 0..(SIZE - len) {
+            self.contents[len + i] = buffer.load().await;
         }
     }
-}
-pub struct Buffer<'a, T, const SIZE: usize> {
-    contents: Deque<T, SIZE>,
-    pub state: BufferState,
-    chunk_available: Signal,
-    detached_chunk: Option<&'a Chunk<T>>,
+    /// Drain content from the front of the array
+    ///
+    /// `amount` is the amount of array items to remove
+    pub fn drain_front(&mut self, amount: usize) {
+        // Move items being saved to the begining of the array
+        self.contents.copy_within(amount.., 0);
+
+        // Fill the rest with zero
+        for i in 0..(SIZE - amount) {
+            self.contents[i + amount] = T::zero();
+        }
+
+        // Set the new filled length after the update
+        self.filled = SIZE - amount;
+    }
+    pub fn items_ref(&self) -> &[T; SIZE] {
+        &self.contents
+    }
 }
 
-impl<T, const SIZE: u16> Buffer<T> {
+pub struct Buffer<T, const SIZE: usize>
+where
+    T: Copy + Num,
+{
+    contents: Deque<T, SIZE>,
+    item_available: Signal<ThreadModeRawMutex, ()>,
+    space_available: Signal<ThreadModeRawMutex, ()>,
+}
+
+impl<T, const SIZE: usize> Buffer<T, SIZE>
+where
+    T: Copy + Num,
+{
     /// Creates a FIFO Buffer
     ///
     /// Basically a Deque with a state
     pub fn new() -> Self {
         Self {
             contents: Deque::new(),
-            state: BufferState::Empty,
-            chunk_available: Signal::new(),
-            detached_chunk: None,
+            item_available: Signal::new(),
+            space_available: Signal::new(),
         }
     }
     /// `Store` items in the Buffer
     ///
     /// `item` is any type
     ///
-    /// Updates Buffer.state
-    ///
-    /// Returns
-    ///
-    /// `Ok(())` or `Err(item)`
-    pub fn store(&mut self, item: T) -> Result<(), T> {
-        self.contents.push_back(item)?;
-
+    /// Waits until there is space available, if needed
+    pub async fn store(&mut self, item: T) {
         if self.contents.is_full() {
-            self.state = BufferState::Full;
-        } else if self.state != BufferState::Populated {
-            self.state = BufferState::Populated;
+            self.space_available.wait().await;
         }
-        if self.detached_chunk.is_some()
-            && self.contents.len() >= self.detached_chunk.unwrap().len()
-        {
-            self.chunk_available.signal(());
-        }
+        unsafe { self.contents.push_back_unchecked(item) };
 
-        Ok(())
+        self.item_available.signal(());
     }
     /// `Load` items from the Buffer
     ///
-    /// Updates Buffer.state
-    ///
     /// Returns
     ///
-    /// `Some(item)`, being `item` the first item to enter the buffer
-    /// `None` if no item to load
-    pub fn load(&mut self) -> Option<T> {
-        let item = self.contents.pop_front();
+    /// `item`, waiting for it to be available
+    pub async fn load(&mut self) -> T {
         if self.contents.is_empty() {
-            self.state = BufferState::Empty;
+            self.item_available.wait().await;
         }
+        let item = unsafe { self.contents.pop_front_unchecked() };
+        self.space_available.signal(());
         item
     }
     /// Get a chunk sized `N` from the Buffer
     ///
     /// wait until we get the whole chunk and return it
     pub async fn load_chunk<const N: usize>(&mut self) -> Chunk<T, N> {
-        loop {
-            if self.contents.len() >= N {
-                let mut chunk = [T; N];
-
-                for item in chunk.iter_mut() {
-                    *item = self.contents.pop_front().unwrap();
-                }
-                let chunk = Chunk::from(chunk);
-                self.detached_chunk = Some(&chunk);
-                return chunk;
-            }
-            self.chunk_available.wait();
+        let mut chunk = [T::zero(); N];
+        for i in 0..N {
+            chunk[i] = self.load().await;
+        }
+        Chunk::from(chunk)
+    }
+    pub async fn store_chunk<const N: usize>(&mut self, chunk: Chunk<T, N>) {
+        for item in chunk.contents.iter() {
+            self.store(*item).await;
         }
     }
 }

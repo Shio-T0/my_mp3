@@ -2865,9 +2865,9 @@ dependencies = [
  "embassy-time",
  "heapless",
  "mbop3",
+ "num-traits",
  "panic-halt",
  "panic-probe",
- "thiserror 2.0.21",
 ]
 
 [[package]]
