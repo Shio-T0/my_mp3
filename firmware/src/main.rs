@@ -3,7 +3,7 @@
 
 mod fmt;
 
-use my_mp3::buffer::Buffer;
+use my_mp3::{amplifier::i2s_stereo::I2SStereo, buffer::Buffer};
 #[cfg(not(feature = "defmt"))]
 use panic_halt as _;
 #[cfg(feature = "defmt")]
@@ -15,6 +15,7 @@ use embassy_stm32::{
     exti::ExtiInput,
     gpio::{Level, Output, Speed},
     interrupt::typelevel,
+    time::Hertz,
 };
 use embassy_sync::signal::Signal;
 use fmt::info;
@@ -32,6 +33,8 @@ async fn main(_spawner: Spawner) {
 
     let mut storage_buffer: Buffer<u8, 16384> = Buffer::new();
     let mut audio_buffer: Buffer<i16, 4098> = Buffer::new();
+
+    let mut stereo: I2SStereo = I2SStereo::new();
 
     loop {
         button.wait_for_high().await;

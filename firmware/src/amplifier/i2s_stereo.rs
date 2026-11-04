@@ -1,20 +1,21 @@
-pub struct I2SStereo<T, const SIZE: usize> {
-    frames: [Option<T>; SIZE],
+use embassy_stm32::{i2s, time::Hertz};
+
+use crate::buffer::Chunk;
+
+pub struct I2SStereo {
+    config: i2s::Config,
 }
 
-impl<T, const SIZE: usize> I2SStereo<T> {
+impl I2SStereo {
     pub fn new() -> Self {
-        // TODO: Config I2S
-
-        Self {
-            frames: [None; SIZE],
-        }
+        let mut config = embassy_stm32::i2s::Config::default();
+        config.master_clock = false;
+        Self { config }
     }
-    pub fn set_frames<I: Into<u16>>(&mut self, data: &[I; SIZE]) {
-        self.frames = data.iter().map(|&item| Some(item.into())).collect();
+    pub fn send_int_frame_chunk(&self, chunk: Chunk<i16, 2048>) {
+        // TODO: Send chunk over I2S
     }
-    pub fn send_frames(&self) {
-        // TODO: Send self.frames over I2S
-        todo!()
+    pub fn reconfigure_frequency(&mut self, frequency: Hertz) {
+        self.config.frequency = frequency;
     }
 }
