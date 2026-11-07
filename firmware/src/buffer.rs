@@ -1,3 +1,4 @@
+use core::iter::Iterator;
 use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, signal::Signal};
 use heapless::Deque;
 use num_traits::Num;
@@ -53,6 +54,19 @@ where
     }
     pub fn items_ref(&self) -> &[T; SIZE] {
         &self.contents
+    }
+}
+pub trait U16Convertable<const SIZE: usize> {
+    fn get_as_u16(&mut self) -> [u16; SIZE];
+}
+
+impl<const SIZE: usize> U16Convertable<SIZE> for Chunk<i16, SIZE> {
+    fn get_as_u16(&mut self) -> [u16; SIZE] {
+        let mut buf = [0u16; SIZE];
+        for i in 0..self.len() {
+            buf[i] = self.contents[i] as u16;
+        }
+        buf
     }
 }
 

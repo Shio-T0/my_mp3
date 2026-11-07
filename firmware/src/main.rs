@@ -3,7 +3,7 @@
 
 mod fmt;
 
-use my_mp3::{amplifier::i2s_stereo::I2SStereo, buffer::Buffer};
+use my_mp3::{amplifier::i2s_stereo::I2SStereo, buffer::Buffer, irqs::Irqs};
 #[cfg(not(feature = "defmt"))]
 use panic_halt as _;
 #[cfg(feature = "defmt")]
@@ -14,15 +14,12 @@ use embassy_stm32::{
     bind_interrupts,
     exti::ExtiInput,
     gpio::{Level, Output, Speed},
+    i2s,
     interrupt::typelevel,
     time::Hertz,
 };
 use embassy_sync::signal::Signal;
 use fmt::info;
-
-bind_interrupts!(struct Irqs {
-    EXTI15_10 => embassy_stm32::exti::InterruptHandler<typelevel::EXTI15_10>;
-});
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
@@ -34,7 +31,9 @@ async fn main(_spawner: Spawner) {
     let mut storage_buffer: Buffer<u8, 16384> = Buffer::new();
     let mut audio_buffer: Buffer<i16, 4098> = Buffer::new();
 
-    let mut stereo: I2SStereo = I2SStereo::new();
+    // TODO: Setup I2S
+    let mut txdma_buf = [u16; 512];
+    let mut stereo: I2SStereo = I2SStereo::new(&mut p, &mut txdma_buf, Irqs);
 
     loop {
         button.wait_for_high().await;

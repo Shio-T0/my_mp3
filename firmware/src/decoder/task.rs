@@ -9,7 +9,7 @@ use crate::{
 pub async fn run_decoder<const STR_SIZE: usize, const AUD_SIZE: usize, T>(
     storage_buffer: &mut Buffer<u8, STR_SIZE>,
     audio_buffer: &mut Buffer<i16, AUD_SIZE>,
-    stereo: &mut I2SStereo,
+    stereo: &mut I2SStereo<'_>,
 ) {
     let mut decoder = Decoder::new();
 
