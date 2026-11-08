@@ -1,3 +1,5 @@
+use core::mem::transmute;
+
 use embassy_stm32::{
     Peri,
     i2s::{self, Error, I2S},
@@ -71,10 +73,11 @@ where
     }
     pub async fn send_int_frame_chunk<const SIZE: usize>(
         &mut self,
-        mut chunk: Chunk<i16, SIZE>,
+        chunk: Chunk<i16, SIZE>,
     ) -> Result<(), Error> {
-        let buf = chunk.get_as_u16();
-        self.i2s.write(&buf).await?;
+        self.i2s
+            .write(unsafe { cast_u16(chunk.items_ref()) })
+            .await?;
         Ok(())
     }
     pub async fn reconfigure_frequency(&mut self, frequency: Hertz) {
@@ -86,4 +89,8 @@ where
         self.i2s = new_i2s;
         self.i2s.start();
     }
+}
+
+unsafe fn cast_u16<const N: usize>(a: &[i16; N]) -> &[u16; N] {
+    unsafe { &*(a as *const [i16; N] as *const [u16; N]) }
 }

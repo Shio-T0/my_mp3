@@ -1,4 +1,3 @@
-use core::iter::Iterator;
 use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, signal::Signal};
 use heapless::Deque;
 use num_traits::Num;
@@ -56,25 +55,15 @@ where
         &self.contents
     }
 }
-pub trait U16Convertable<const SIZE: usize> {
-    fn get_as_u16(&mut self) -> [u16; SIZE];
-}
-
-impl<const SIZE: usize> U16Convertable<SIZE> for Chunk<i16, SIZE> {
-    fn get_as_u16(&mut self) -> [u16; SIZE] {
-        let mut buf = [0u16; SIZE];
-        for i in 0..self.len() {
-            buf[i] = self.contents[i] as u16;
-        }
-        buf
-    }
-}
 
 pub struct Buffer<T, const SIZE: usize>
 where
     T: Copy + Num,
 {
-    contents: Deque<T, SIZE>,
+    contents: [T; SIZE],
+    reader_ptr: usize,
+    writer_ptr: usize,
+    reserved_space_limiar: usize,
     item_available: Signal<ThreadModeRawMutex, ()>,
     space_available: Signal<ThreadModeRawMutex, ()>,
 }
@@ -86,23 +75,24 @@ where
     /// Creates a FIFO Buffer
     ///
     /// Basically a Deque with a state
-    pub fn new() -> Self {
+    pub fn new(reserved_space: usize) -> Self {
         Self {
-            contents: Deque::new(),
+            contents: [T::zero(); SIZE],
+            reader_ptr: 0,
+            writer_ptr: 0,
+            reserved_space_limiar: reserved_space - 1,
             item_available: Signal::new(),
             space_available: Signal::new(),
         }
     }
     /// `Store` items in the Buffer
     ///
-    /// `item` is any type
+    /// `item` implements Copy + Num
     ///
     /// Waits until there is space available, if needed
     pub async fn store(&mut self, item: T) {
-        if self.contents.is_full() {
-            self.space_available.wait().await;
-        }
-        unsafe { self.contents.push_back_unchecked(item) };
+        self.contents[self.writer_ptr] = item;
+        self.increase_writer();
 
         self.item_available.signal(());
     }
@@ -115,7 +105,7 @@ where
         if self.contents.is_empty() {
             self.item_available.wait().await;
         }
-        let item = unsafe { self.contents.pop_front_unchecked() };
+        let item = unsafe { self.contents.pop_back_unchecked() };
         self.space_available.signal(());
         item
     }
@@ -134,4 +124,12 @@ where
             self.store(*item).await;
         }
     }
+    fn increase_writer(&mut self) {
+        if self.writer_ptr >= SIZE - 1 {
+            self.writer_ptr = self.reserved_space_limiar;
+        }
+        self.writer_ptr += 1;
+    }
 }
+// TODO: Add writer offset + reader offset
+// TODO: Add fuction read_until_write,
