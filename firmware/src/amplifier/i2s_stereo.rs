@@ -51,7 +51,9 @@ where
         config.master_clock = false;
         let mut txdma_buf = [0u16; 512];
 
-        // WARN: PROBLEM AROSE: EMBASSY CONSUMES PERIPHERALS -> LOWER LEVEL REWORK REQUIRED
+        // WARN: ============================================================================
+        // WARN:  PROBLEM AROSE: EMBASSY CONSUMES PERIPHERALS -> LOWER LEVEL REWORK REQUIRED
+        // WARN: ===========================================================================-
 
         let i2s = I2S::new_txonly_nomck(peri, sd, ws, ck, txdma, &mut txdma_buf, irqs, config);
 
