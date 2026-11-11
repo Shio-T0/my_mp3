@@ -161,6 +161,10 @@ where
     ///
     /// When the reserved_space is too little for the data in front of the reader_ptr.
     pub fn reorganize_buffer(&mut self) {
+        if self.contents[self.reader_ptr..].len() > self.reserved_space {
+            panic!("Reserved is not enough!")
+        }
+
         // Get the start_index so that the last contents stay within the end of the reserved_space
         let start_index = self.reserved_space - self.contents[self.reader_ptr..].len();
         self.contents.copy_within(self.reader_ptr.., start_index);
