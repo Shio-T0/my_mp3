@@ -63,7 +63,7 @@ where
     contents: [T; SIZE],
     reader_ptr: usize,
     writer_ptr: usize,
-    reserved_space_limiar: usize,
+    reserved_space: usize,
     item_available: Signal<ThreadModeRawMutex, ()>,
     space_available: Signal<ThreadModeRawMutex, ()>,
 }
@@ -72,61 +72,105 @@ impl<T, const SIZE: usize> Buffer<T, SIZE>
 where
     T: Copy + Num,
 {
-    /// Creates a FIFO Buffer
+    /// # Creates a Buffer
     ///
-    /// Basically a Deque with a state
+    /// `reserved_space` is the amount of space to use from the begining of the buffer to secure
+    /// reading always work
     pub fn new(reserved_space: usize) -> Self {
         Self {
             contents: [T::zero(); SIZE],
             reader_ptr: 0,
             writer_ptr: 0,
-            reserved_space_limiar: reserved_space - 1,
+            reserved_space,
             item_available: Signal::new(),
             space_available: Signal::new(),
         }
     }
-    /// `Store` items in the Buffer
+    /// # `store` one item in the Buffer
     ///
     /// `item` implements Copy + Num
     ///
     /// Waits until there is space available, if needed
     pub async fn store(&mut self, item: T) {
+        if self.writer_ptr == self.reader_ptr {
+            self.space_available.wait().await;
+        }
         self.contents[self.writer_ptr] = item;
         self.increase_writer();
 
         self.item_available.signal(());
     }
-    /// `Load` items from the Buffer
+    /// # `store` a `slice` inside the Buffer
     ///
-    /// Returns
+    /// `items` is a ref to a slice over T: Copy + Num
     ///
-    /// `item`, waiting for it to be available
-    pub async fn load(&mut self) -> T {
-        if self.contents.is_empty() {
+    /// Checks if the slice fits in the currently writable segment, and waits for space / moves the
+    /// buffer items if needed
+    pub async fn store_slice(&mut self, items: &[T]) {
+        // Check if the resulting writer_ptr will be in front of reader_ptr: we wait until that
+        // does't happen
+        if (self.writer_ptr + items.len() + self.reserved_space) % SIZE >= self.reader_ptr {
+            self.space_available.wait().await;
+        }
+        if self.writer_ptr + items.len() > SIZE {
+            let (items_start, items_end) = items.split_at(SIZE - self.writer_ptr);
+
+            // Store the first items that fit
+            self.contents[self.writer_ptr..].copy_from_slice(items_start);
+
+            // Move to the area in front of the reserved_space and put the rest there
+            self.writer_ptr = self.reserved_space;
+            self.contents[self.writer_ptr..items_end.len()].copy_from_slice(items_end);
+
+            // Update writer_ptr
+            self.writer_ptr += items_end.len();
+            return;
+        }
+        self.contents[self.writer_ptr..(self.writer_ptr + items.len())].copy_from_slice(items);
+        self.writer_ptr += items.len();
+    }
+    /// # `read` all readable items from the Buffer
+    ///
+    /// # Returns
+    ///
+    /// A ref to the array from the reader pointer to the writer pointer or end of the buffer
+    pub async fn read_available(&mut self) -> &[T] {
+        if self.writer_ptr == self.reader_ptr {
             self.item_available.wait().await;
         }
-        let item = unsafe { self.contents.pop_back_unchecked() };
-        self.space_available.signal(());
-        item
+        if self.writer_ptr > self.reader_ptr {
+            return &self.contents[self.reader_ptr..self.writer_ptr];
+        }
+        &self.contents[self.reader_ptr..]
     }
-    /// Get a chunk sized `N` from the Buffer
+    /// # `move` the reader_ptr
     ///
-    /// wait until we get the whole chunk and return it
-    pub async fn load_chunk<const N: usize>(&mut self) -> Chunk<T, N> {
-        let mut chunk = [T::zero(); N];
-        for i in 0..N {
-            chunk[i] = self.load().await;
-        }
-        Chunk::from(chunk)
+    /// `index` is the index you want reader_ptr to be pointing towards
+    ///
+    /// Use this fuction always after using read_available, otherwise, the same data will always be
+    /// read
+    pub fn move_reader_to(&mut self, index: usize) {
+        self.reader_ptr = index;
     }
-    pub async fn store_chunk<const N: usize>(&mut self, chunk: Chunk<T, N>) {
-        for item in chunk.contents.iter() {
-            self.store(*item).await;
-        }
+    /// # `reorganizes` the Buffer by moving the data from the reader onwards to the begining
+    ///
+    /// Useful when the last data of the buffer is too little to be useful and the amount is withing
+    /// the set reserved_space
+    ///
+    /// # Panics
+    ///
+    /// When the reserved_space is too little for the data in front of the reader_ptr.
+    pub fn reorganize_buffer(&mut self) {
+        // Get the start_index so that the last contents stay within the end of the reserved_space
+        let start_index = self.reserved_space - self.contents[self.reader_ptr..].len();
+        self.contents.copy_within(self.reader_ptr.., start_index);
+
+        // Move reader so that a new read can start from the begining of the moved data
+        self.move_reader_to(start_index);
     }
     fn increase_writer(&mut self) {
-        if self.writer_ptr >= SIZE - 1 {
-            self.writer_ptr = self.reserved_space_limiar;
+        if self.writer_ptr >= SIZE {
+            self.writer_ptr = self.reserved_space;
         }
         self.writer_ptr += 1;
     }
