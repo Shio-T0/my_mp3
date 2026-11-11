@@ -1,5 +1,4 @@
 use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, signal::Signal};
-use heapless::Deque;
 use num_traits::Num;
 
 pub struct Buffer<T, const SIZE: usize>
