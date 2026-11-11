@@ -2,60 +2,6 @@ use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, signal::Signal};
 use heapless::Deque;
 use num_traits::Num;
 
-pub struct Chunk<T, const SIZE: usize>
-where
-    T: Copy + Num,
-{
-    contents: [T; SIZE],
-    filled: usize,
-}
-impl<T, const SIZE: usize> Chunk<T, SIZE>
-where
-    T: Copy + Num,
-{
-    /// Creates a `Chunk` from an array
-    ///
-    /// `arr` is any array, assumed to be filled
-    pub fn from(arr: [T; SIZE]) -> Self {
-        Self {
-            contents: arr,
-            filled: SIZE,
-        }
-    }
-    /// Returns the filled length of the chunk
-    pub fn len(&self) -> usize {
-        self.filled
-    }
-    /// Refill the Chunk
-    ///
-    /// `buffer` is a buffer that contains the same item types as this chunk
-    pub async fn refill_from<const BUF_SIZE: usize>(&mut self, buffer: &mut Buffer<T, BUF_SIZE>) {
-        // Load items in order into the available space in the chunk
-        let len = self.len();
-        for i in 0..(SIZE - len) {
-            self.contents[len + i] = buffer.load().await;
-        }
-    }
-    /// Drain content from the front of the array
-    ///
-    /// `amount` is the amount of array items to remove
-    pub fn drain_front(&mut self, amount: usize) {
-        // Move items being saved to the begining of the array
-        self.contents.copy_within(amount.., 0);
-
-        // Fill the rest with zero
-        for i in 0..(SIZE - amount) {
-            self.contents[i + amount] = T::zero();
-        }
-
-        // Set the new filled length after the update
-        self.filled = SIZE - amount;
-    }
-    pub fn items_ref(&self) -> &[T; SIZE] {
-        &self.contents
-    }
-}
-
 pub struct Buffer<T, const SIZE: usize>
 where
     T: Copy + Num,
