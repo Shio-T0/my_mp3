@@ -124,5 +124,3 @@ where
         self.writer_ptr += 1;
     }
 }
-// TODO: Add writer offset + reader offset
-// TODO: Add fuction read_until_write,
