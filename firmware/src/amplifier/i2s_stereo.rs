@@ -1,16 +1,12 @@
-use core::mem::transmute;
-
+use defmt::warn;
 use embassy_stm32::{
     Peri,
-    i2s::{self, Error, I2S},
+    i2s::{Error, I2S},
     spi::{CkPin, I2sSdPin, Instance, TxDma, WsPin},
     time::Hertz,
 };
 
-use crate::{
-    buffer::{Chunk, U16Convertable},
-    irqs::Irqs,
-};
+use crate::irqs::Irqs;
 
 pub struct I2SStereo<'d, T: Instance, Sd, Ws, Ck, Tx>
 where
@@ -19,9 +15,6 @@ where
     Ck: CkPin<T>,
     Tx: TxDma<T>,
 {
-    config: i2s::Config,
-    i2s: I2S<'d, u16>,
-
     peri: Peri<'d, T>,
     sd: Peri<'d, Sd>,
     ws: Peri<'d, Ws>,
@@ -42,52 +35,55 @@ where
         >,
 {
     pub fn new(
-        mut peri: Peri<'_, T>,
-        mut sd: Peri<'_, Sd>,
-        mut ws: Peri<'_, Ws>,
-        mut ck: Peri<'_, Ck>,
-        mut txdma: Peri<'_, Tx>,
+        peri: Peri<'d, T>,
+        sd: Peri<'d, Sd>,
+        ws: Peri<'d, Ws>,
+        ck: Peri<'d, Ck>,
+        txdma: Peri<'d, Tx>,
         irqs: Irqs,
     ) -> Self {
-        let mut config = embassy_stm32::i2s::Config::default();
-        config.master_clock = false;
-        let mut txdma_buf = [0u16; 512];
-
-        // WARN: ============================================================================
-        // WARN:  PROBLEM AROSE: EMBASSY CONSUMES PERIPHERALS -> LOWER LEVEL REWORK REQUIRED
-        // WARN: ===========================================================================-
-
-        let i2s = I2S::new_txonly_nomck(peri, sd, ws, ck, txdma, &mut txdma_buf, irqs, config);
+        let txdma_buf = [0u16; 512];
 
         Self {
-            config,
-            i2s,
             peri,
             sd,
-            ws,
             ck,
+            ws,
             txdma,
             txdma_buf,
             irqs,
         }
     }
+    pub fn start(&mut self, frequency: Hertz) -> I2S<'_, u16> {
+        let mut config = embassy_stm32::i2s::Config::default();
+        config.master_clock = false;
+        config.frequency = frequency;
+
+        let mut i2s = I2S::new_txonly_nomck(
+            self.peri.reborrow(),
+            self.sd.reborrow(),
+            self.ws.reborrow(),
+            self.ck.reborrow(),
+            self.txdma.reborrow(),
+            &mut self.txdma_buf,
+            self.irqs,
+            config,
+        );
+        i2s.start();
+        i2s
+    }
+}
+
+pub struct I2SLive<'d> {
+    i2s: I2S<'d, u16>,
+}
+impl<'d> I2SLive<'d> {
     pub async fn send_int_frame_chunk<const SIZE: usize>(
         &mut self,
-        chunk: Chunk<i16, SIZE>,
+        chunk: &[i16; SIZE],
     ) -> Result<(), Error> {
-        self.i2s
-            .write(unsafe { cast_u16(chunk.items_ref()) })
-            .await?;
+        self.i2s.write(unsafe { cast_u16(chunk) }).await?;
         Ok(())
-    }
-    pub async fn reconfigure_frequency(&mut self, frequency: Hertz) {
-        self.config.frequency = frequency;
-        self.i2s.stop().await;
-        let mut new_i2s = I2S::new_txonly_nomck(
-            p.SPI2, p.PB15, p.PB12, p.PB13, p.DMA1_CH4, txdma_buf, irq, config,
-        );
-        self.i2s = new_i2s;
-        self.i2s.start();
     }
 }
 

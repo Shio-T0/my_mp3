@@ -1,4 +1,5 @@
 use embassy_stm32::time::Hertz;
+use embassy_sync::{blocking_mutex::raw::NoopRawMutex, signal::Signal};
 use mbop3::{Decoder, MAX_SAMPLES_PER_FRAME};
 
 use crate::{
@@ -9,7 +10,7 @@ use crate::{
 pub async fn run_decoder<const STR_SIZE: usize, const AUD_SIZE: usize, T>(
     storage_buffer: &mut Buffer<u8, STR_SIZE>,
     audio_buffer: &mut Buffer<i16, AUD_SIZE>,
-    stereo: &mut I2SStereo<'_>,
+    frequency_signal: Signal<NoopRawMutex, Hertz>,
 ) {
     let mut decoder = Decoder::new();
 
@@ -29,8 +30,7 @@ pub async fn run_decoder<const STR_SIZE: usize, const AUD_SIZE: usize, T>(
         // Send new frequency to reconfigure I2S if needed
         if info.hz != current_frequency {
             current_frequency = info.hz;
-
-            stereo.reconfigure_frequency(Hertz::hz(current_frequency as u32));
+            frequency_signal.signal(Hertz::hz(current_frequency as u32));
         }
 
         // Remove the bytes decoded into the pcm to read new next time
