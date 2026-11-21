@@ -1,18 +1,14 @@
 use defmt::error;
-use embassy_stm32::spi::Word;
+use embassy_stm32::time::Hertz;
 use embassy_sync::{blocking_mutex::raw::NoopRawMutex, signal::Signal};
 
-use crate::{
-    amplifier::i2s_stereo::{I2SLive, I2SStereo},
-    buffer::Buffer,
-};
+use crate::buffer::Buffer;
 
-pub async fn run_amplifier_task<'d, const AUD_SIZE: usize, W>(
-    audio_buffer: &mut Buffer<i16, AUD_SIZE>,
-    stereo: Signal<NoopRawMutex, I2SLive<'d>>,
-) where
-    W: Word,
-{
+#[embassy_executor::task]
+pub async fn run_amplifier_task(
+    audio_buffer: &'static mut Buffer<i16, 4096>,
+    frequency_signal: Signal<NoopRawMutex, Hertz>,
+) {
     loop {
         let audio_chunk = audio_buffer.read_amount::<512>().await;
 

@@ -54,7 +54,7 @@ where
             irqs,
         }
     }
-    pub fn start(&mut self, frequency: Hertz) -> I2S<'_, u16> {
+    pub fn start(&mut self, frequency: Hertz) -> I2SLive<'_> {
         let mut config = embassy_stm32::i2s::Config::default();
         config.master_clock = false;
         config.frequency = frequency;
@@ -70,7 +70,7 @@ where
             config,
         );
         i2s.start();
-        i2s
+        I2SLive { i2s }
     }
 }
 
@@ -84,6 +84,9 @@ impl<'d> I2SLive<'d> {
     ) -> Result<(), Error> {
         self.i2s.write(unsafe { cast_u16(chunk) }).await?;
         Ok(())
+    }
+    pub async fn stop(&mut self) {
+        self.i2s.stop();
     }
 }
 

@@ -2,8 +2,10 @@
 
 pub mod amplifier;
 pub mod buffer;
-mod decoder;
+pub mod decoder;
 mod display;
+pub mod global;
 pub mod irqs;
 mod keyboard;
+pub mod playback;
 pub mod storage;

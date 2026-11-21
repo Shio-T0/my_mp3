@@ -1,28 +1,28 @@
-use core::todo;
-use embassy_sync::signal::Signal;
+use crate::{buffer::Buffer, global::COMMAND_WATCHER, playback::playback_command::PlaybackCommand};
 
-use crate::{
-    buffer::{Buffer, BufferState},
-    decoder::mp3::mp3_decoder::Mp3,
-    sdcard::commands::StorageCommand,
-};
+#[embassy_executor::task]
+pub async fn run_storage_task(storage_buffer: &'static mut Buffer<u8, 16384>) {
+    let command = COMMAND_WATCHER.receiver().unwrap();
 
-async fn run_storage_task(
-    storage_buffer: Buffer,
-    storage_command: Signal<_, StorageCommand>,
-    buffer_state: Signal<_, BufferState>,
-) {
     loop {
-        if let StorageCommand::Play(file_name) = storage_command.wait().await
-            && buffer_state.wait().await == BufferState::Free
-        {
-            buffer_state.signal(BufferState::Busy);
-            // TODO: load the buffer with file's contents.
-
-            buffer_state.signal(BufferState::Free);
+        match command.get().await {
+            PlaybackCommand::Play { track_id } => {
+                // TODO: Set the current playing track as the file to read
+                sd_card.set_current_file(track_id);
+            }
+            PlaybackCommand::Resume => continue,
+            _ => {
+                command.changed().await;
+            } // TODO: Implement Seek (this one might be difficult)
         }
+        loop {
+            // TODO: Implement Reading from SD into buffer
+            let items = sd_card.load_from::<1024>(track_id).await;
+            storage_buffer.store_slice(items);
 
-        // TODO: await for buffer use.
-        // TODO: stop if buffer full and wait till emptied.
+            if command.try_changed().is_some() {
+                break;
+            }
+        }
     }
 }

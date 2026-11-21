@@ -2,14 +2,12 @@ use embassy_stm32::time::Hertz;
 use embassy_sync::{blocking_mutex::raw::NoopRawMutex, signal::Signal};
 use mbop3::{Decoder, MAX_SAMPLES_PER_FRAME};
 
-use crate::{
-    amplifier::i2s_stereo::I2SStereo,
-    buffer::{Buffer, Chunk},
-};
+use crate::buffer::Buffer;
 
-pub async fn run_decoder<const STR_SIZE: usize, const AUD_SIZE: usize, T>(
-    storage_buffer: &mut Buffer<u8, STR_SIZE>,
-    audio_buffer: &mut Buffer<i16, AUD_SIZE>,
+#[embassy_executor::task]
+pub async fn run_decoder_task(
+    storage_buffer: &'static mut Buffer<u8, 16384>,
+    audio_buffer: &'static mut Buffer<i16, 4096>,
     frequency_signal: Signal<NoopRawMutex, Hertz>,
 ) {
     let mut decoder = Decoder::new();
@@ -23,7 +21,7 @@ pub async fn run_decoder<const STR_SIZE: usize, const AUD_SIZE: usize, T>(
 
         // Refill chunk if the current byte amount less than a frame
         if info.frame_bytes == 0 {
-            mp3_chunk.refill_from::<STR_SIZE>(storage_buffer).await;
+            mp3_chunk.refill_from::<16384>(storage_buffer).await;
             continue;
         }
 
