@@ -1,7 +1,7 @@
 #[derive(Clone)]
 pub enum PlaybackCommand {
     Play { track_id: u16 },
-    Stop,
+    Pause,
     Resume,
-    Seek { position: usize },
+    // Seek { position: usize },
 }

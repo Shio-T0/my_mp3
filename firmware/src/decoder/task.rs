@@ -14,15 +14,17 @@ pub async fn run_decoder_task(
 
     let mut current_frequency: i32 = 0;
 
-    let mut mp3_chunk = storage_buffer.load_chunk::<4096>().await;
+    let mut mp3_chunk = storage_buffer.read_available().await;
     loop {
         let mut pcm = [0i16; MAX_SAMPLES_PER_FRAME];
-        let (_samples, info) = decoder.decode_frame(mp3_chunk.items_ref(), Some(&mut pcm));
+        let (_samples, info) = decoder.decode_frame(mp3_chunk, Some(&mut pcm));
 
-        // Refill chunk if the current byte amount less than a frame
+        // Reorganize the buffer in case the current bytes are not enough
         if info.frame_bytes == 0 {
-            mp3_chunk.refill_from::<16384>(storage_buffer).await;
+            storage_buffer.reorganize_buffer();
             continue;
+        } else {
+            storage_buffer.move_reader_to(info.frame_bytes as usize);
         }
 
         // Send new frequency to reconfigure I2S if needed
