@@ -20,6 +20,14 @@ panic-halt.workspace = true
 panic-probe = { workspace = true, optional = true }
 mbop3.workspace = true
 num-traits.workspace = true
+hadris-storage = { version = "2.5.0", default-features = false, features = [
+  "async",
+] }
+hadris-fat = { version = "2.5.0", default-features = false, features = [
+  "read",
+  "async",
+  "lfn",
+] }
 
 [[bin]]
 name = "my_mp3"
