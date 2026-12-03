@@ -21,7 +21,7 @@ impl<'d> Read for DeviceReader<'d> {
 }
 
 pub struct SdCard<'d> {
-    file_structure: Structure<'d>,
+    file_structure: Tree<'d>,
     current_playlist_id: Option<u16>,
     current_file_id: Option<u16>,
     device: DeviceReader<'d>,
@@ -32,7 +32,7 @@ impl<'d> SdCard<'d> {
     pub fn new(spi: Spi<'d, Async, Master>) -> Self {
         // TODO: Load file structure from SD card into a Structure
         Self {
-            file_structure: S,
+            file_structure: Tree,
             current_playlist: None,
             current_file: None,
             device: DeviceReader { spi },
@@ -55,7 +55,10 @@ impl<'d> SdCard<'d> {
     fn next_file(&mut self) {
         self.current_file_id = self
             .file_structure
-            .get_playlist(self.current_playlist_id.unwrap())
+            .get_playlist(match self.current_playlist_id {
+                Some(id) => id,
+                None => 0,
+            })
             .next_file(self.current_file_id);
     }
 }
