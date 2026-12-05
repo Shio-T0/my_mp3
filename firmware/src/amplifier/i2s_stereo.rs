@@ -1,4 +1,3 @@
-use defmt::warn;
 use embassy_stm32::{
     Peri,
     i2s::{Error, I2S},

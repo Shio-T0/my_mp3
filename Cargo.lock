@@ -2935,7 +2935,6 @@ dependencies = [
  "embassy-stm32",
  "embassy-sync",
  "embassy-time",
- "embedded-io 0.7.1",
  "hadris-fat",
  "hadris-storage",
  "heapless",

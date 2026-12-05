@@ -3,22 +3,13 @@ use embassy_stm32::{
     spi::{Error, Spi, mode::Master},
 };
 use hadris_fat::r#async::{Read, read::FileReader};
+use hadris_storage::r#async::BlockDevice;
 
-use crate::storage::io::{file::File, structure::Structure};
-
-struct DeviceReader<'d> {
-    spi: Spi<'d, Async, Master>,
-}
-
-impl<'d> DeviceReader<'d> {}
-
-impl<'d> Read for DeviceReader<'d> {
-    type Error = Error;
-    async fn read(&mut self, buf: &mut [u8]) -> hadris_fat::r#async::IoResult<usize, Self::Error> {
-        self.spi.read(buf).await
-    }
-    async fn read_exact(&mut self, buf: &mut [u8]) -> hadris_fat::r#async::IoResult<()> {}
-}
+use crate::storage::io::{
+    device::{FatDevice, SdBlockDevice},
+    file::File,
+    structure::{Structure, Tree},
+};
 
 pub struct SdCard<'d> {
     file_structure: Tree<'d>,
@@ -31,8 +22,9 @@ impl<'d> SdCard<'d> {
     /// Creates a new SdCard
     pub fn new(spi: Spi<'d, Async, Master>) -> Self {
         // TODO: Load file structure from SD card into a Structure
+        let file_structure = Tree::init(FatDevice::init(SdBlockDevice::init(spi)));
         Self {
-            file_structure: Tree,
+            file_structure: file_structure,
             current_playlist: None,
             current_file: None,
             device: DeviceReader { spi },

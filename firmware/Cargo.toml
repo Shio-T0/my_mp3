@@ -10,7 +10,6 @@ cortex-m.workspace = true
 cortex-m-rt.workspace = true
 defmt = { workspace = true, optional = true }
 defmt-rtt = { workspace = true, optional = true }
-embedded-io = "0.7.1"
 embassy-executor.workspace = true
 embassy-futures.workspace = true
 embassy-stm32.workspace = true

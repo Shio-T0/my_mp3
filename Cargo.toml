@@ -14,7 +14,6 @@ cortex-m = { version = "0.7.9", features = [
   "critical-section-single-core",
 ] }
 cortex-m-rt = "0.7.7"
-embedded-io = "0.7.1"
 embassy-executor = { version = "0.10.0", features = [
   "platform-cortex-m",
   "executor-thread",
