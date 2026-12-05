@@ -1,4 +1,4 @@
-mod block_device;
+mod device;
 mod file;
 pub mod sd;
 mod structure;
