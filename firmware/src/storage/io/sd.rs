@@ -1,34 +1,59 @@
-use embassy_stm32::{
-    mode::Async,
-    spi::{Error, Spi, mode::Master},
-};
-use hadris_fat::r#async::{Read, read::FileReader};
-use hadris_storage::r#async::BlockDevice;
+use core::convert::Infallible;
 
-use crate::storage::io::{
-    device::{FatDevice, SdBlockDevice},
-    file::File,
-    structure::{Structure, Tree},
+use embassy_stm32::{
+    gpio::Output,
+    mode::Async,
+    spi::{Config, Error, Spi, mode::Master},
+    time::Hertz,
 };
+use embassy_time::Delay;
+use embedded_hal_bus::spi::{DeviceError, ExclusiveDevice};
+use sdmmc_async::{Name, SpiError, SpiSdCard, Volume};
+
+use crate::storage::io::structure::Tree;
+
+type Bus<'d> = Spi<'d, Async, Master>;
+type Device<'d> = ExclusiveDevice<Bus<'d>, Output<'d>, Delay>;
+type Card<'d> = SpiSdCard<Device<'d>, Delay>;
+const INIT_FREQUENCY: Hertz = Hertz(400_000);
+const FAST_FREQUENCY: Hertz = Hertz(16_000_000);
 
 pub struct SdCard<'d> {
-    file_structure: Tree<'d>,
-    current_playlist_id: Option<u16>,
-    current_file_id: Option<u16>,
-    device: DeviceReader<'d>,
+    file_structure: Tree<10, 200>,
+    current_playlist_name: Option<Name>,
+    current_file_name: Option<Name>,
 }
 
 impl<'d> SdCard<'d> {
     /// Creates a new SdCard
-    pub fn new(spi: Spi<'d, Async, Master>) -> Self {
-        // TODO: Load file structure from SD card into a Structure
-        let file_structure = Tree::init(FatDevice::init(SdBlockDevice::init(spi)));
-        Self {
-            file_structure: file_structure,
-            current_playlist: None,
-            current_file: None,
-            device: DeviceReader { spi },
-        }
+    pub async fn new<E>(mut spi: Bus<'d>, cs: Output<'d>) -> Result<Self, SpiError<E>>
+    where E: From<core::convert::e
+    {
+        SdCard::change_spi_frequency(&mut spi, INIT_FREQUENCY);
+
+        cs.set_high();
+        let Ok(device) = ExclusiveDevice::new(spi, cs, Delay);
+
+        let card = SpiSdCard::new(device, Delay).await?;
+
+        SdCard::change_spi_frequency(card.spi_mut().bus_mut(), FAST_FREQUENCY);
+
+        let volume = Volume::mount(card).await?;
+
+        let tree: Tree<10, 200> = Tree::init(&volume).await?;
+
+        Ok(Self {
+            file_structure: tree,
+            current_playlist_name: None,
+            current_file_name: None,
+        })
+    }
+    fn change_spi_frequency(spi: &mut Bus<'_>, frequency: Hertz) -> Result<(), ()> {
+        let mut config = Config::default();
+        config.frequency = frequency;
+        config.miso_pull = embassy_stm32::gpio::Pull::Up;
+        spi.set_config(&config)?;
+        Ok(())
     }
     pub fn set_current_file(&mut self, track_id: u16) {}
     /// Reads next `SIZE` bytes
