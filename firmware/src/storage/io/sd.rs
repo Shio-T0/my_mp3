@@ -1,20 +1,13 @@
-use core::convert::Infallible;
-
-use embassy_stm32::{
-    gpio::Output,
-    mode::Async,
-    spi::{Config, Error, Spi, mode::Master},
-    time::Hertz,
-};
+use embassy_stm32::{gpio::Output, spi::Config, time::Hertz};
 use embassy_time::Delay;
-use embedded_hal_bus::spi::{DeviceError, ExclusiveDevice};
+use embedded_hal_bus::spi::ExclusiveDevice;
 use sdmmc_async::{Name, SpiError, SpiSdCard, Volume};
 
-use crate::storage::io::structure::Tree;
+use crate::storage::{
+    Bus, Device,
+    io::{error::SdError, structure::Tree},
+};
 
-type Bus<'d> = Spi<'d, Async, Master>;
-type Device<'d> = ExclusiveDevice<Bus<'d>, Output<'d>, Delay>;
-type Card<'d> = SpiSdCard<Device<'d>, Delay>;
 const INIT_FREQUENCY: Hertz = Hertz(400_000);
 const FAST_FREQUENCY: Hertz = Hertz(16_000_000);
 
@@ -26,9 +19,7 @@ pub struct SdCard<'d> {
 
 impl<'d> SdCard<'d> {
     /// Creates a new SdCard
-    pub async fn new<E>(mut spi: Bus<'d>, cs: Output<'d>) -> Result<Self, SpiError<E>>
-    where E: From<core::convert::e
-    {
+    pub async fn new(mut spi: Bus<'d>, cs: Output<'d>) -> Result<Self, SdError> {
         SdCard::change_spi_frequency(&mut spi, INIT_FREQUENCY);
 
         cs.set_high();

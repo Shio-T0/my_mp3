@@ -2881,6 +2881,7 @@ dependencies = [
  "panic-halt",
  "panic-probe",
  "sdmmc-async",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
