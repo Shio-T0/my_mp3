@@ -7,5 +7,6 @@ mod display;
 pub mod global;
 pub mod irqs;
 mod keyboard;
+pub mod path;
 pub mod playback;
 pub mod storage;

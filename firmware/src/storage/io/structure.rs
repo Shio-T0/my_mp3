@@ -1,9 +1,14 @@
+use core::fmt::Write;
 use heapless::String;
 use sdmmc_async::{DirEntry, File, Name, Volume};
 
-use crate::storage::Card;
+use crate::{
+    path::Path,
+    storage::{Card, error::StorageError, io::error::SdError},
+};
 
 /// # An open Song file
+#[derive(Clone, Copy)]
 pub struct Song {
     file: File,
     file_info: DirEntry,
@@ -22,27 +27,36 @@ impl Song {
     pub async fn new<'d>(
         origin_playlist_name: Name,
         file_info: DirEntry,
-        device: &Volume<Card<'d>>,
-    ) -> Result<Self, ()> {
+        device: &mut Volume<Card<'d>>,
+    ) -> Result<Self, SdError> {
         let mut path: String<256> = String::new();
         write!(
             &mut path,
             "{}/{}",
             origin_playlist_name.as_str(),
-            file_info.name
+            file_info.name.as_str()
         );
 
         let file = device.open_file(&path).await?;
         Ok(Self { file, file_info })
+    }
+    /// Transform a `Song` into a File for I/O operations
+    pub fn into_file(&self) -> File {
+        self.file
+    }
+    pub fn get_name(&self) -> Name {
+        self.file_info.name
     }
 }
 
 /// # The `Playlist` holding its songs
 ///
 /// Has a limited `CAPACITY` for the amount of songs
+#[derive(Clone, Copy)]
 pub struct Playlist<const CAPACITY: usize> {
     songs: [(Option<Name>, Option<Song>); CAPACITY],
     playlist_info: DirEntry,
+    current_song_index: usize,
 }
 impl<const CAPACITY: usize> Playlist<CAPACITY> {
     /// # Creates a new `Playlist`
@@ -53,10 +67,13 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
     /// # Uses
     ///
     /// This is used within `Tree` creation (Tree::new(...))
-    pub async fn new<'d>(playlist_info: DirEntry, device: &Volume<Card<'d>>) -> Result<Self, ()> {
-        let dir = device.open_dir(playlist_info.name.as_str()).await?;
+    pub async fn new<'d>(
+        playlist_info: DirEntry,
+        device: &mut Volume<Card<'d>>,
+    ) -> Result<Self, SdError> {
+        let mut dir = device.open_dir(playlist_info.name.as_str()).await?;
         let mut songs = [(Option::None::<Name>, Option::None::<Song>); CAPACITY];
-        let mut songs_count = 0u16;
+        let mut songs_count = 0usize;
         loop {
             let listed_file = device.next_entry(&mut dir).await?;
             if listed_file.is_none() {
@@ -65,7 +82,7 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
             if !listed_file.unwrap().is_directory {
                 songs[songs_count] = (
                     Some(listed_file.unwrap().name),
-                    Song::new(playlist_info.name, listed_file.unwrap(), device).await?,
+                    Some(Song::new(playlist_info.name, listed_file.unwrap(), device).await?),
                 );
                 songs_count += 1;
             }
@@ -74,7 +91,31 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
         Ok(Self {
             songs,
             playlist_info,
+            current_song_index: 0,
         })
+    }
+    /// Get a `Song` by is File name
+    pub fn get_song(&self, file_name: Name) -> Result<Song, StorageError> {
+        for (name, song) in self.songs {
+            if name.is_none() {
+                break;
+            }
+            if file_name == name.unwrap() {
+                return Ok(song.unwrap());
+            }
+        }
+        Err(StorageError::FileNotFound)
+    }
+    pub fn next_song(&self) -> Result<Song, StorageError> {
+        self.current_song_index += 1 % CAPACITY;
+        if let Some(song) = self.songs[1].1 {
+            return Ok(song);
+        }
+        self.current_song_index = 0;
+        match self.songs[0].1 {
+            Some(song) => return Ok(song),
+            None => return Err(StorageError::EmptyPlaylist),
+        }
     }
 }
 
@@ -96,12 +137,13 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
     ///
     /// For this early implementation, it only takes into account folders on the root dir and songs
     /// inside these folders. The rest is ignored
-    pub async fn init<'d>(device: &Volume<Card<'d>>) -> Result<Self, ()> {
+    pub async fn init<'d>(device: &mut Volume<Card<'d>>) -> Result<Self, SdError> {
         // NOTE: For this early implementation, there will only be folders on the root dir
-        let root = device.open_root();
+        let mut root = device.open_root();
 
-        let mut playlists = [(Option::None::<Name>, Option::None::<Playlist>); PLAYLIST_MAX];
-        let mut playlist_count = 0u16;
+        let mut playlists =
+            [(Option::None::<Name>, Option::None::<Playlist<SONG_MAX>>); PLAYLIST_MAX];
+        let mut playlist_count = 0usize;
         loop {
             let listed_dir = device.next_entry(&mut root).await?;
             if listed_dir.is_none() {
@@ -110,7 +152,7 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
             if listed_dir.unwrap().is_directory {
                 playlists[playlist_count] = (
                     Some(listed_dir.unwrap().name),
-                    Playlist::new(listed_dir.unwrap(), device),
+                    Some(Playlist::new(listed_dir.unwrap(), device).await?),
                 );
                 playlist_count += 1;
             }
@@ -120,15 +162,36 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
     /// # Get a `Playlist` by its name
     ///
     /// `playlist_name` is an sdmmc_async `Name`
-    pub fn get_playlist(&self, playlist_name: Name) -> Option<Playlist<SONG_MAX>> {
+    fn get_playlist(&self, playlist_name: Name) -> Result<Playlist<SONG_MAX>, StorageError> {
         for (name, playlist) in self.playlists {
             if name.is_none() {
                 break;
             }
             if playlist_name == name.unwrap() {
-                return playlist;
+                return Ok(playlist.unwrap());
             }
         }
-        None
+        Err(StorageError::PlaylistNotFound)
+    }
+    /// # Get the `Path` to the next file on the current playlist
+    ///
+    /// Returns Err if the playlist is not set or is empty
+    pub fn next_file_in_playlist(&mut self, playlist_name: Name) -> Result<Path, StorageError> {
+        let playlist = self.get_playlist(playlist_name)?;
+        let file_name = playlist.next_song()?.get_name();
+
+        Ok(Path {
+            playlist_name,
+            file_name,
+        })
+    }
+    /// Get the `Song` from a file path
+    ///
+    /// Returns Err if there is no such playlist or file (if path does not exist)
+    pub fn get_song_from_path(&self, file_path: Path) -> Result<Song, StorageError> {
+        let song = self
+            .get_playlist(file_path.playlist_name)?
+            .get_song(file_path.file_name)?;
+        Ok(song)
     }
 }
