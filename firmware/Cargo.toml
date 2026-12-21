@@ -20,7 +20,7 @@ panic-halt.workspace = true
 panic-probe = { workspace = true, optional = true }
 mbop3.workspace = true
 num-traits.workspace = true
-sdmmc-async = "0.2.0"
+sdmmc-async = "0.3.0"
 embedded-hal-bus = { version = "0.3.0", features = ["async"] }
 thiserror = { version = "2.0.21", default-features = false }
 

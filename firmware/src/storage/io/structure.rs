@@ -100,13 +100,13 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
             if name.is_none() {
                 break;
             }
-            if file_name == name.unwrap() {
+            if file_name.as_str() == name.unwrap().as_str() {
                 return Ok(song.unwrap());
             }
         }
         Err(StorageError::FileNotFound)
     }
-    pub fn next_song(&self) -> Result<Song, StorageError> {
+    pub fn next_song(&mut self) -> Result<Song, StorageError> {
         self.current_song_index += 1 % CAPACITY;
         if let Some(song) = self.songs[1].1 {
             return Ok(song);
@@ -167,7 +167,7 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
             if name.is_none() {
                 break;
             }
-            if playlist_name == name.unwrap() {
+            if playlist_name.as_str() == name.unwrap().as_str() {
                 return Ok(playlist.unwrap());
             }
         }
@@ -177,7 +177,7 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
     ///
     /// Returns Err if the playlist is not set or is empty
     pub fn next_file_in_playlist(&mut self, playlist_name: Name) -> Result<Path, StorageError> {
-        let playlist = self.get_playlist(playlist_name)?;
+        let mut playlist = self.get_playlist(playlist_name)?;
         let file_name = playlist.next_song()?.get_name();
 
         Ok(Path {

@@ -1,14 +1,14 @@
-use core::convert::Infallible;
+use core::{convert::Infallible, error::Error as CoreError};
 
 use embedded_hal_bus::spi::DeviceError;
-use sdmmc_async::{Error, SpiError};
+use sdmmc_async::{Error as SdmmcError, SpiError};
 use thiserror::Error;
 
 type StmDeviceError = DeviceError<embassy_stm32::spi::Error, Infallible>;
 
 type SdSpiError = SpiError<StmDeviceError>;
-type BlockError = Error<StmDeviceError>;
-type VolumeError = Error<SdSpiError>;
+type BlockError = SdmmcError<StmDeviceError>;
+type VolumeError = SdmmcError<SdSpiError>;
 
 #[derive(Debug, Error)]
 pub enum SdError {
@@ -19,3 +19,5 @@ pub enum SdError {
     #[error("VolumeError")]
     Volume(#[from] VolumeError),
 }
+trait FooError: CoreError {}
+impl FooError for VolumeError {}

@@ -7,7 +7,6 @@ use embassy_time::Delay;
 use embedded_hal_bus::spi::ExclusiveDevice;
 use sdmmc_async::SpiSdCard;
 
-mod architecture;
 mod error;
 mod io;
 pub mod task;

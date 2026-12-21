@@ -5,6 +5,7 @@ use embassy_stm32::{
     mode::Async,
     spi::{Spi, mode::Master},
 };
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, watch::Receiver};
 
 use crate::{
     buffer::Buffer,
@@ -19,8 +20,8 @@ pub async fn run_storage_task(
     spi: Spi<'static, Async, Master>,
     cs: Output<'static>,
 ) {
-    let mut command = COMMAND_WATCHER.receiver().unwrap();
-    let sd_card = match SdCard::new(spi, cs).await {
+    let mut command_receiver = COMMAND_WATCHER.receiver().unwrap();
+    let mut sd_card = match SdCard::new(spi, cs).await {
         Ok(card) => card,
         Err(e) => {
             error!("Inicialize Err: {}", defmt::Display2Format(&e));
@@ -28,16 +29,24 @@ pub async fn run_storage_task(
         }
     };
 
-    let current_command = command.get().await;
+    let current_command = command_receiver.get().await;
 
-    match exec_command(sd_card, current_command, storage_buffer).await {
+    match exec_command(
+        &mut sd_card,
+        current_command,
+        &mut command_receiver,
+        storage_buffer,
+    )
+    .await
+    {
         Ok(_) => (),
         Err(err) => error!("Exec Err: {}", defmt::Display2Format(&err)),
     }
 }
 async fn exec_command<'d>(
-    sd_card: SdCard<'d>,
-    current_command: PlaybackCommand,
+    sd_card: &mut SdCard<'d>,
+    mut current_command: PlaybackCommand,
+    command_receiver: &mut Receiver<'d, CriticalSectionRawMutex, PlaybackCommand, 3>,
     storage_buffer: &'static mut Buffer<u8, 16384>,
 ) -> Result<(), StorageError> {
     loop {
@@ -48,15 +57,18 @@ async fn exec_command<'d>(
             }
             PlaybackCommand::Resume => (),
             PlaybackCommand::Pause => {
-                current_command = command.changed().await;
+                current_command = command_receiver.changed().await;
                 continue;
             } // TODO: Implement Seek (this one might be difficult)
               // PlaybackCommand::Seek { position } => todo!(),
         }
         loop {
-            // TODO: Implement Reading from SD into buffer
-            match select(sd_card.read_next::<1024>()?, command.changed()).await {
-                Either::First(items) => storage_buffer.store_slice(&items),
+            match select(sd_card.read_next::<1024>(), command_receiver.changed()).await {
+                // TODO: Implement Reading from SD into buffer
+                Either::First(items) => {
+                    let items = items?;
+                    storage_buffer.store_slice(&items);
+                }
                 Either::Second(command) => {
                     current_command = command;
                     break;

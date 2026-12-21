@@ -4007,9 +4007,9 @@ checksum = "b328e2cb950eeccd55b7f55c3a963691455dcd044cfb5354f0c5e68d2c2d6ee2"
 
 [[package]]
 name = "sdmmc-async"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b289b8be991d5a596f036a0696e3fe388542770b899ef25f75fdb846572cdb9a"
+checksum = "bb16c1affe65125a14325b20db4e2d7f4647b6d5a3a087408d950c4492e5deec"
 dependencies = [
  "embedded-hal 1.0.0",
  "embedded-hal-async",

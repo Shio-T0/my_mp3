@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+use crate::storage::io::error::SdError;
+
 #[derive(Error, Debug)]
 pub enum StorageError {
     #[error("Set Playlist Not Found")]
@@ -12,4 +14,8 @@ pub enum StorageError {
     EmptyPlaylist,
     #[error("Playlist Not yet Set")]
     PlaylistNotSet,
+    #[error("IO Handling Error")]
+    SdError(SdError),
+    #[error("Ended File")]
+    FileEnded,
 }

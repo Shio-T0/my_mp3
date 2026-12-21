@@ -75,20 +75,24 @@ impl<'d> SdCard<'d> {
             Some(file) => file,
             None => return Err(StorageError::FileNotSet),
         };
-        if self.volume.read_file(&mut file, &mut buf).await? == 0 {
-            self.next_file();
-            return self.read_next::<SIZE>();
+        let byte_count = match self.volume.read_file(&mut file, &mut buf).await {
+            Ok(bytes) => bytes,
+            Err(err) => return Err(StorageError::SdError(err.into())),
+        };
+        if byte_count == 0 {
+            return Err(StorageError::FileEnded);
         }
         Ok(buf)
     }
     // Pick the next file on the current playlist
-    // the current playlist restarts itself if there is no more files in front of it by using % on
-    // the id
     fn next_file(&mut self) -> Result<(), StorageError> {
-        let next_file_path = self.file_structure.next_file_in_playlist(
-            self.current_playlist
-                .unwrap_or_else(return Err(StorageError::PlaylistNotSet)),
-        )?;
+        let current_playlist = match self.current_playlist {
+            Some(playlist) => playlist,
+            None => return Err(StorageError::PlaylistNotSet),
+        };
+        let next_file_path = self
+            .file_structure
+            .next_file_in_playlist(current_playlist)?;
         self.current_file = Some(
             self.file_structure
                 .get_song_from_path(next_file_path)?
