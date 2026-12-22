@@ -18,4 +18,6 @@ pub enum StorageError {
     SdError(SdError),
     #[error("Ended File")]
     FileEnded,
+    #[error("Index Supplied is out of Bounds")]
+    IndexOutOfBounds,
 }

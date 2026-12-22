@@ -7,12 +7,15 @@ use my_mp3::{
     amplifier::{i2s_stereo::I2SStereo, task::run_amplifier_task},
     buffer::Buffer,
     decoder::task::run_decoder_task,
+    global::COMMAND_WATCHER,
     irqs::Irqs,
+    path::Path,
     playback::playback_command::PlaybackCommand,
     storage::task::run_storage_task,
 };
 #[cfg(not(feature = "defmt"))]
 use panic_halt as _;
+use sdmmc_async::Name;
 #[cfg(feature = "defmt")]
 use {defmt_rtt as _, panic_probe as _};
 
@@ -44,7 +47,9 @@ async fn main(spawner: Spawner) {
     let mut txdma_buf = [0u16; 512];
 
     // Spawn main tasks
-    spawner.spawn(run_storage_task(&mut storage_buffer).unwrap());
+
+    // TODO: Setup spi
+    spawner.spawn(run_storage_task(&mut storage_buffer, spi, cs).unwrap());
 
     let frequency_signal = Signal::new();
     spawner
@@ -52,7 +57,13 @@ async fn main(spawner: Spawner) {
 
     spawner.spawn(run_amplifier_task(&mut audio_buffer, frequency_signal).unwrap());
 
+    let command_sender = COMMAND_WATCHER.sender();
+
+    // NOTE: Test:
+    command_sender.send(PlaybackCommand::Play(Path::new(0, 0)));
+
     loop {
         // TODO: Stop, Play, Resume, Seek implementation for the button-driven control using Watch
+        cortex_m::asm::wfi();
     }
 }

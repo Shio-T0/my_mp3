@@ -54,7 +54,7 @@ impl Song {
 /// Has a limited `CAPACITY` for the amount of songs
 #[derive(Clone, Copy)]
 pub struct Playlist<const CAPACITY: usize> {
-    songs: [(Option<Name>, Option<Song>); CAPACITY],
+    songs: [Option<Song>; CAPACITY],
     playlist_info: DirEntry,
     current_song_index: usize,
 }
@@ -72,7 +72,7 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
         device: &mut Volume<Card<'d>>,
     ) -> Result<Self, SdError> {
         let mut dir = device.open_dir(playlist_info.name.as_str()).await?;
-        let mut songs = [(Option::None::<Name>, Option::None::<Song>); CAPACITY];
+        let mut songs = [Option::None::<Song>; CAPACITY];
         let mut songs_count = 0usize;
         loop {
             let listed_file = device.next_entry(&mut dir).await?;
@@ -80,42 +80,27 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
                 break;
             }
             if !listed_file.unwrap().is_directory {
-                songs[songs_count] = (
-                    Some(listed_file.unwrap().name),
-                    Some(Song::new(playlist_info.name, listed_file.unwrap(), device).await?),
-                );
+                songs[songs_count] =
+                    Some(Song::new(playlist_info.name, listed_file.unwrap(), device).await?);
                 songs_count += 1;
             }
         }
-        // TODO: Get files
+
         Ok(Self {
             songs,
             playlist_info,
             current_song_index: 0,
         })
     }
-    /// Get a `Song` by is File name
-    pub fn get_song(&self, file_name: Name) -> Result<Song, StorageError> {
-        for (name, song) in self.songs {
-            if name.is_none() {
-                break;
-            }
-            if file_name.as_str() == name.unwrap().as_str() {
-                return Ok(song.unwrap());
-            }
+    /// Get a `Song` by is index
+    pub fn get_song(&self, file_index: u16) -> Result<Song, StorageError> {
+        if file_index >= CAPACITY as u16 {
+            return Err(StorageError::IndexOutOfBounds);
         }
-        Err(StorageError::FileNotFound)
-    }
-    pub fn next_song(&mut self) -> Result<Song, StorageError> {
-        self.current_song_index += 1 % CAPACITY;
-        if let Some(song) = self.songs[1].1 {
-            return Ok(song);
+        if self.songs[file_index as usize].is_none() {
+            return Err(StorageError::FileNotFound);
         }
-        self.current_song_index = 0;
-        match self.songs[0].1 {
-            Some(song) => return Ok(song),
-            None => return Err(StorageError::EmptyPlaylist),
-        }
+        Ok(self.songs[file_index as usize].unwrap())
     }
 }
 
@@ -124,7 +109,7 @@ impl<const CAPACITY: usize> Playlist<CAPACITY> {
 /// Has a `PLAYLIST_MAX` limit on the amount of the Playlists
 /// Has a `SONG_MAX` limit that corresponds to each Playlist `CAPACITY`
 pub struct Tree<const PLAYLIST_MAX: usize, const SONG_MAX: usize> {
-    playlists: [(Option<Name>, Option<Playlist<SONG_MAX>>); PLAYLIST_MAX],
+    playlists: [Option<Playlist<SONG_MAX>>; PLAYLIST_MAX],
 }
 impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_MAX> {
     /// # Initiate the file tree
@@ -141,8 +126,7 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
         // NOTE: For this early implementation, there will only be folders on the root dir
         let mut root = device.open_root();
 
-        let mut playlists =
-            [(Option::None::<Name>, Option::None::<Playlist<SONG_MAX>>); PLAYLIST_MAX];
+        let mut playlists = [Option::None::<Playlist<SONG_MAX>>; PLAYLIST_MAX];
         let mut playlist_count = 0usize;
         loop {
             let listed_dir = device.next_entry(&mut root).await?;
@@ -150,10 +134,7 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
                 break;
             }
             if listed_dir.unwrap().is_directory {
-                playlists[playlist_count] = (
-                    Some(listed_dir.unwrap().name),
-                    Some(Playlist::new(listed_dir.unwrap(), device).await?),
-                );
+                playlists[playlist_count] = Some(Playlist::new(listed_dir.unwrap(), device).await?);
                 playlist_count += 1;
             }
         }
@@ -162,36 +143,22 @@ impl<const PLAYLIST_MAX: usize, const SONG_MAX: usize> Tree<PLAYLIST_MAX, SONG_M
     /// # Get a `Playlist` by its name
     ///
     /// `playlist_name` is an sdmmc_async `Name`
-    fn get_playlist(&self, playlist_name: Name) -> Result<Playlist<SONG_MAX>, StorageError> {
-        for (name, playlist) in self.playlists {
-            if name.is_none() {
-                break;
-            }
-            if playlist_name.as_str() == name.unwrap().as_str() {
-                return Ok(playlist.unwrap());
-            }
+    fn get_playlist(&self, playlist_index: u16) -> Result<Playlist<SONG_MAX>, StorageError> {
+        if playlist_index >= PLAYLIST_MAX as u16 {
+            return Err(StorageError::IndexOutOfBounds);
         }
-        Err(StorageError::PlaylistNotFound)
-    }
-    /// # Get the `Path` to the next file on the current playlist
-    ///
-    /// Returns Err if the playlist is not set or is empty
-    pub fn next_file_in_playlist(&mut self, playlist_name: Name) -> Result<Path, StorageError> {
-        let mut playlist = self.get_playlist(playlist_name)?;
-        let file_name = playlist.next_song()?.get_name();
-
-        Ok(Path {
-            playlist_name,
-            file_name,
-        })
+        if self.playlists[playlist_index as usize].is_none() {
+            return Err(StorageError::PlaylistNotFound);
+        }
+        Ok(self.playlists[playlist_index as usize].unwrap())
     }
     /// Get the `Song` from a file path
     ///
     /// Returns Err if there is no such playlist or file (if path does not exist)
     pub fn get_song_from_path(&self, file_path: Path) -> Result<Song, StorageError> {
         let song = self
-            .get_playlist(file_path.playlist_name)?
-            .get_song(file_path.file_name)?;
+            .get_playlist(file_path.playlist_index)?
+            .get_song(file_path.file_index)?;
         Ok(song)
     }
 }

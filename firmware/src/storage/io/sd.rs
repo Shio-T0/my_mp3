@@ -1,7 +1,7 @@
 use embassy_stm32::{gpio::Output, spi::Config, time::Hertz};
 use embassy_time::Delay;
 use embedded_hal_bus::spi::ExclusiveDevice;
-use sdmmc_async::{File, Name, SpiSdCard, Volume};
+use sdmmc_async::{File, SpiSdCard, Volume};
 
 use crate::{
     path::Path,
@@ -19,7 +19,7 @@ pub struct SdCard<'d> {
     file_structure: Tree<10, 200>,
     volume: Volume<Card<'d>>,
     current_file: Option<File>,
-    current_playlist: Option<Name>,
+    current_playlist_index: Option<u16>,
 }
 
 impl<'d> SdCard<'d> {
@@ -42,7 +42,7 @@ impl<'d> SdCard<'d> {
             file_structure: tree,
             volume,
             current_file: None,
-            current_playlist: None,
+            current_playlist_index: None,
         })
     }
     fn change_spi_frequency(spi: &mut Bus<'_>, frequency: Hertz) -> Result<(), ()> {
@@ -56,7 +56,7 @@ impl<'d> SdCard<'d> {
     ///
     /// This must be used before any reading operation
     pub fn set_current_file(&mut self, track_path: Path) -> Result<(), StorageError> {
-        self.current_playlist = Some(track_path.playlist_name);
+        self.current_playlist_index = Some(track_path.playlist_index);
         self.current_file = Some(
             self.file_structure
                 .get_song_from_path(track_path)?
@@ -83,22 +83,5 @@ impl<'d> SdCard<'d> {
             return Err(StorageError::FileEnded);
         }
         Ok(buf)
-    }
-    // Pick the next file on the current playlist
-    fn next_file(&mut self) -> Result<(), StorageError> {
-        let current_playlist = match self.current_playlist {
-            Some(playlist) => playlist,
-            None => return Err(StorageError::PlaylistNotSet),
-        };
-        let next_file_path = self
-            .file_structure
-            .next_file_in_playlist(current_playlist)?;
-        self.current_file = Some(
-            self.file_structure
-                .get_song_from_path(next_file_path)?
-                .into_file(),
-        );
-
-        Ok(())
     }
 }
