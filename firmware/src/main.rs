@@ -24,8 +24,9 @@ use embassy_stm32::{
     bind_interrupts,
     exti::ExtiInput,
     gpio::{Level, Output, Speed},
-    i2s,
+    i2s::{self, I2S, Mode},
     interrupt::typelevel,
+    spi::{Config, Spi},
     time::Hertz,
 };
 use embassy_sync::{
@@ -44,11 +45,43 @@ async fn main(spawner: Spawner) {
     let mut storage_buffer: Buffer<u8, 16384> = Buffer::new(2048);
     let mut audio_buffer: Buffer<i16, 4096> = Buffer::new(512);
 
-    let mut txdma_buf = [0u16; 512];
+    // Setup I2S2 for amplifiers ---------
+    let mut txdma_buf = [0u16; 4096];
 
-    // Spawn main tasks
+    let mut i2s_config = i2s::Config::default();
+    i2s_config.frequency = Hertz(48_000);
+    i2s_config.mode = Mode::Master;
+    i2s_config.standard = i2s::Standard::Philips;
+    i2s_config.format = i2s::Format::Data16Channel16;
+    i2s_config.master_clock = false;
 
-    // TODO: Setup spi
+    let i2s = I2S::new_txonly_nomck(
+        p.SPI2,
+        p.PB15,
+        p.PB12,
+        p.PB13,
+        p.DMA1_CH4,
+        &mut txdma_buf,
+        Irqs,
+        i2s_config,
+    );
+    // -----------------------------------
+
+    // Setup SPI1 for SD card ------------
+    let spi = Spi::new(
+        p.SPI1,
+        p.PA5,
+        p.PA6,
+        p.PA7,
+        p.DMA2_CH3,
+        p.DMA2_CH0,
+        Irqs,
+        Config::default(),
+    );
+    let cs = Output::new(p.PA4, Level::High, Speed::Medium);
+    // -----------------------------------
+
+    // Spawn main tasks ------------------
     spawner.spawn(run_storage_task(&mut storage_buffer, spi, cs).unwrap());
 
     let frequency_signal = Signal::new();
@@ -56,10 +89,11 @@ async fn main(spawner: Spawner) {
         .spawn(run_decoder_task(&mut storage_buffer, &mut audio_buffer, frequency_signal).unwrap());
 
     spawner.spawn(run_amplifier_task(&mut audio_buffer, frequency_signal).unwrap());
-
-    let command_sender = COMMAND_WATCHER.sender();
+    // -----------------------------------
 
     // NOTE: Test:
+    let command_sender = COMMAND_WATCHER.sender();
+
     command_sender.send(PlaybackCommand::Play(Path::new(0, 0)));
 
     loop {

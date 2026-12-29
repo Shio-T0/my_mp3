@@ -1,4 +1,8 @@
-use embassy_stm32::{gpio::Output, spi::Config, time::Hertz};
+use embassy_stm32::{
+    gpio::Output,
+    spi::{self, Config},
+    time::Hertz,
+};
 use embassy_time::Delay;
 use embedded_hal_bus::spi::ExclusiveDevice;
 use sdmmc_async::{File, SpiSdCard, Volume};
@@ -47,6 +51,7 @@ impl<'d> SdCard<'d> {
     }
     fn change_spi_frequency(spi: &mut Bus<'_>, frequency: Hertz) -> Result<(), ()> {
         let mut config = Config::default();
+        config.mode = spi::MODE_0;
         config.frequency = frequency;
         config.miso_pull = embassy_stm32::gpio::Pull::Up;
         spi.set_config(&config)?;

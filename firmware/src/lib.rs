@@ -10,3 +10,5 @@ mod keyboard;
 pub mod path;
 pub mod playback;
 pub mod storage;
+
+pub use amplifier::i2s_stereo::I2SStereo;

@@ -10,7 +10,7 @@ pub async fn run_amplifier_task(
     frequency_signal: Signal<NoopRawMutex, Hertz>,
 ) {
     loop {
-        let audio_chunk = audio_buffer.read_amount::<512>().await;
+        let audio_chunk = audio_buffer.read_available().await;
 
         if stereo
             .wait()
